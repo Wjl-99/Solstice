@@ -258,14 +258,14 @@ struct SystemFinderDesktopController: FinderDesktopControlling {
     func applyHideWidgetsPreferences(standard: Bool?, stageManager: Bool?) throws {
         try writeBoolPreference(key: "StandardHideWidgets", domain: "com.apple.WindowManager", value: standard)
         try writeBoolPreference(key: "StageManagerHideWidgets", domain: "com.apple.WindowManager", value: stageManager)
-        // Reload Dock/WindowManager widget visibility and NotificationCenter cleanly.
-        for processName in ["NotificationCenter", "Dock"] {
-            let killProc = Process()
-            killProc.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
-            killProc.arguments = [processName]
-            try? killProc.run()
-            killProc.waitUntilExit()
-        }
+        CFPreferencesAppSynchronize("com.apple.WindowManager" as CFString)
+        // Refresh only NotificationCenter (hosts desktop widgets). Never restart Dock,
+        // because restarting Dock un-minimizes and pops open all application windows.
+        let killProc = Process()
+        killProc.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
+        killProc.arguments = ["NotificationCenter"]
+        try? killProc.run()
+        killProc.waitUntilExit()
     }
 }
 
@@ -465,11 +465,17 @@ final class DesktopHygieneManager: ObservableObject {
             defaults.removeObject(forKey: Self.priorStageWidgetsKey)
         }
 
+        let needsIconsUpdate = (desktopIconsHidden != enable)
+        let needsWidgetsUpdate = (desktopWidgetsHidden != enable)
         let controller = finderController
         Task.detached(priority: .userInitiated) {
             do {
-                try controller.applyCreateDesktopPreference(targetIcons)
-                try controller.applyHideWidgetsPreferences(standard: targetStdWidgets, stageManager: targetStageWidgets)
+                if needsIconsUpdate {
+                    try controller.applyCreateDesktopPreference(targetIcons)
+                }
+                if needsWidgetsUpdate {
+                    try controller.applyHideWidgetsPreferences(standard: targetStdWidgets, stageManager: targetStageWidgets)
+                }
                 await MainActor.run { [weak self] in
                     guard let self else { return }
                     self.desktopIconsHidden = enable
