@@ -48,22 +48,49 @@ struct SeasonEngine {
 struct AtmosphereState {
     let yearProgress, dayProgress: Double
     let name, phase: String
-    enum Season { case winter, spring, summer, autumn }
+    enum Season: String, CaseIterable, Codable { case winter, spring, summer, autumn }
     let season: Season
+    let specialDay: SpecialDay
     let leaves, snow, summer, autumn, spring: Double
     let daylight, sunrise, sunset, night, stars, lamps, gold: Double
     let sun, moon: CGPoint
     let sky, middle, haze, leaf, ridge: RGB
 
-    init(_ date: Date, calendar c: Calendar = SeasonEngine.local) {
-        let p = SeasonEngine.position(date, calendar:c)
-        // Stretch late February in leap years; keep the eight anchors on their calendar days.
-        var d = Double(p.day-1) + p.time
-        if p.days == 366 && d > 58 { d -= min(1,(d-58)/2) }
-        self.init(yearProgress:d/365,dayProgress:p.time)
+    /// Perceived luminance of the upper/mid sky backdrop (0 = deep night, 1 = bright daylight)
+    /// used by desktop widgets to adapt smoothly between ivory-light and soft-ink foregrounds.
+    var backdropLuminance: Double {
+        func lum(_ c: RGB) -> Double { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
+        return lum(sky) * 0.45 + lum(middle) * 0.40 + lum(haze) * 0.15
     }
 
-    init(yearProgress y:Double, dayProgress t:Double) {
+    var prefersLightForeground: Bool { backdropLuminance < 0.48 }
+
+    init(
+        _ date: Date,
+        calendar c: Calendar = SeasonEngine.local,
+        specialDay: SpecialDay? = nil,
+        calendarEvents: [SpecialDayCalendarEvent] = [],
+        useCalendarEvents: Bool = true,
+        customDates: [CustomSpecialDate] = [],
+        simulation: SpecialDaySimulation = .automatic
+    ) {
+        let p = SeasonEngine.position(date, calendar: c)
+        // Stretch late February in leap years; keep the eight anchors on their calendar days.
+        var d = Double(p.day - 1) + p.time
+        if p.days == 366 && d > 58 { d -= min(1, (d - 58) / 2) }
+        let resolvedSpecial = specialDay ?? SpecialDayEngine.resolve(
+            date: date,
+            calendar: c,
+            calendarEvents: calendarEvents,
+            useCalendarEvents: useCalendarEvents,
+            customDates: customDates,
+            simulation: simulation
+        )
+        self.init(yearProgress: d / 365, dayProgress: p.time, specialDay: resolvedSpecial)
+    }
+
+    init(yearProgress y: Double, dayProgress t: Double, specialDay: SpecialDay = .none) {
+        self.specialDay = specialDay
         func smooth(_ a:Double,_ b:Double,_ x:Double) -> Double {
             let v = min(1,max(0,(x-a)/(b-a)))
             return v*v*(3-2*v)

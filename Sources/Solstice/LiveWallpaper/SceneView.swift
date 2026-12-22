@@ -11,6 +11,7 @@ final class SceneView: MTKView, MTKViewDelegate {
     private var key = ""
     private var transition = 0.0
     private var date: Date?
+    private var specialDayOverride: SpecialDay?
     private var stopped = false
     private let inFlight = DispatchSemaphore(value:2)
     private var elapsed = 11.0
@@ -30,8 +31,9 @@ final class SceneView: MTKView, MTKViewDelegate {
     }
     required init(coder:NSCoder) { fatalError("SceneView requires programmatic initialization") }
 
-    func configure(date:Date?, fps:Int, paused:Bool) {
+    func configure(date:Date?, fps:Int, paused:Bool, specialDay: SpecialDay? = nil) {
         self.date = date
+        self.specialDayOverride = specialDay
         preferredFramesPerSecond = fps
         stopped = paused
         isPaused = paused || texture == nil || window == nil
@@ -55,9 +57,10 @@ final class SceneView: MTKView, MTKViewDelegate {
         guard width > 0, height > 0, window != nil else { return }
         let selected = date ?? Date()
         let time = Int(selected.timeIntervalSince1970)
-        let next = "\(width)x\(height)-\(time/60)-\(TimeZone.current.secondsFromGMT(for:selected))"
+        let specialKey = specialDayOverride?.kind.rawValue ?? "auto"
+        let next = "\(width)x\(height)-\(time/60)-\(TimeZone.current.secondsFromGMT(for:selected))-\(specialKey)"
         if lastTime != time || next != key {
-            state = AtmosphereState(selected)
+            state = AtmosphereState(selected, specialDay: specialDayOverride)
             lastTime = time
         }
         guard next != key else { return }
@@ -120,9 +123,10 @@ struct LiveThumbnail: NSViewRepresentable {
     let date:Date?
     let paused:Bool
     let fps:Int
+    var specialDay: SpecialDay? = nil
     func makeNSView(context:Context) -> SceneView { SceneView() }
     func updateNSView(_ nsView:SceneView,context:Context) {
-        nsView.configure(date:date,fps:fps,paused:paused)
+        nsView.configure(date:date,fps:fps,paused:paused,specialDay:specialDay)
     }
     static func dismantleNSView(_ view:SceneView,coordinator:()) { view.isPaused = true }
 }

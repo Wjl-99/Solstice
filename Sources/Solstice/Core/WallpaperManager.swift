@@ -2,13 +2,15 @@ import AppKit
 
 struct WallpaperManager {
     let renderer: SeasonWallpaperRenderer
+    var resolveState: ((Date) -> AtmosphereState)? = nil
+
     @MainActor func apply(_ date:Date,_ hourly:Bool) async throws {
         let screens = NSScreen.screens
         guard !screens.isEmpty else { throw CocoaError(.fileWriteUnknown) }
         let sizes = screens.map { $0.convertRectToBacking($0.frame).size }
         let directory = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,
             appropriateFor:nil,create:true).appendingPathComponent("Solstice/Wallpapers")
-        let season = AtmosphereState(date)
+        let season = resolveState?(date) ?? AtmosphereState(date)
         let urls = try await Task.detached(priority:.utility) {
             try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
             var urls = [URL]()

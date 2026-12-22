@@ -18,6 +18,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSCalendarsUsageDescription</key><string>Solstice 仅以只读方式读取今日日历日程，用于桌面微件展示以及自动识别生日与纪念日限定氛围。</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Solstice 仅以只读方式读取今日日历日程，用于桌面微件展示以及自动识别生日与纪念日限定氛围。</string>
 </dict></plist>
 PLIST
 mkdir -p "$app/Contents/Resources"

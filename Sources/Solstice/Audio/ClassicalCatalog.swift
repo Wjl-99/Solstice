@@ -8,6 +8,8 @@ enum ClassicalTrack: String, CaseIterable, Identifiable {
     case clair = "summer_night_clair_de_lune"
     case morning = "spring_day_morning"
     case traumerei = "day_schumann_traumerei"
+    case silentNight = "special_christmas_silent_night"
+    case odeToJoy = "special_newyear_ode_to_joy"
 
     var id: String { rawValue }
     var slug: String { rawValue }
@@ -15,17 +17,30 @@ enum ClassicalTrack: String, CaseIterable, Identifiable {
         switch self {
         case .gymnopedie: return ("Gymnopédie No. 1", "裸体舞曲第一号", "Erik Satie", 68, "冬夜、冬季蓝调")
         case .gnossienne: return ("Gnossienne No. 1", "玄秘曲第一号", "Erik Satie", 76, "冬日及冬季黄昏")
-        case .liebestraum: return ("Liebestraum No. 3", "爱之梦第三首", "Franz Liszt", 84, "春夏秋黄金时刻")
+        case .liebestraum: return ("Liebestraum No. 3", "爱之梦第三首", "Franz Liszt", 84, "春夏秋黄金时刻 / 纪念日")
         case .nocturne: return ("Nocturne in E-flat Major, Op. 9 No. 2", "降 E 大调夜曲", "Frédéric Chopin", 60, "春秋夜及蓝调")
         case .clair: return ("Clair de Lune", "月光", "Claude Debussy", 50, "夏夜及蓝调")
         case .morning: return ("Morning Mood", "晨景", "Edvard Grieg", 78, "春季日间")
         case .traumerei: return ("Träumerei, Op. 15 No. 7", "梦幻曲", "Robert Schumann", 54, "夏秋日间")
+        case .silentNight: return ("Silent Night (Soft Piano)", "平安夜（柔版钢琴）", "Franz Xaver Gruber", 56, "平安夜与圣诞节限定")
+        case .odeToJoy: return ("Ode to Joy (Gentle Piano)", "欢乐颂（柔版钢琴）", "Ludwig van Beethoven", 68, "跨年夜与元旦限定")
         }
     }
 }
 
 enum MusicSelectionEngine {
     static func track(for state: AtmosphereState) -> ClassicalTrack {
+        // Special-day exclusive repertoire takes priority over everyday seasonal playback.
+        switch state.specialDay.kind {
+        case .christmas:
+            return .silentNight
+        case .newYear:
+            return .odeToJoy
+        case .anniversary:
+            return .liebestraum
+        case .none, .solsticeOrEquinox, .valentine:
+            break
+        }
         let night = state.phase == "Night" || state.phase == "Blue Hour"
         if state.season == .winter { return night ? .gymnopedie : .gnossienne }
         if state.phase == "Golden Hour" { return .liebestraum }

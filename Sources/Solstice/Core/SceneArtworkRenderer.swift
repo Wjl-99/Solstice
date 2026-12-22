@@ -146,11 +146,70 @@ struct SceneArtworkRenderer: SeasonWallpaperRenderer {
             let y = x < 0 ? -0.051 : -0.016
             fill(ink)
             rect(x-0.0026,y-0.006,0.0052,0.012)
-            fill(amber,s.lamps)
+            let windowGlow = s.specialDay.kind == .anniversary ? max(s.lamps, s.gold * 0.72) : s.lamps
+            fill(amber, windowGlow)
             rect(x-0.0018,y-0.005,0.0036,0.01)
         }
         fill(ink)
         rect(-0.021,-0.015,0.008,0.015)
+
+        // Special-day restrained architectural accents on the lakeside chapel.
+        switch s.specialDay.kind {
+        case .christmas:
+            let garland = RGB(0x234232).mix(ink, s.night * 0.55)
+            // Subtle evergreen wreath above the chapel door.
+            fill(garland, 0.92)
+            ctx.fillEllipse(in: CGRect(x: -0.0202, y: -0.0125, width: 0.0064, height: 0.0064))
+            fill(ink, 0.85)
+            ctx.fillEllipse(in: CGRect(x: -0.0188, y: -0.0111, width: 0.0036, height: 0.0036))
+            fill(RGB(0xa63c38).mix(amber, 0.25), 0.9)
+            ctx.fillEllipse(in: CGRect(x: -0.0177, y: -0.0126, width: 0.0014, height: 0.0014))
+
+            // Fine warm-gold fairy lights draped gently along the nave eaves and bell-tower ledge.
+            let bulbGlow = max(0.32, s.lamps)
+            let warmGold = RGB(0xffe19c)
+            let softHalo = RGB(0xffb54c)
+            for idx in 0..<11 {
+                let u = Double(idx) / 10.0
+                let bx = -0.031 + u * 0.060
+                let sag = 0.0028 * sin(u * Double.pi * 2.0).magnitude
+                let by = -0.0268 + sag
+                fill(softHalo, bulbGlow * 0.34)
+                ctx.fillEllipse(in: CGRect(x: bx - 0.0024, y: by - 0.0024, width: 0.0048, height: 0.0048))
+                fill(warmGold, min(1.0, bulbGlow * 0.95))
+                ctx.fillEllipse(in: CGRect(x: bx - 0.00085, y: by - 0.00085, width: 0.0017, height: 0.0017))
+            }
+            for idx in 0..<5 {
+                let u = Double(idx) / 4.0
+                let bx = -0.025 + u * 0.022
+                let by = -0.0605 + 0.0014 * sin(u * Double.pi)
+                fill(softHalo, bulbGlow * 0.30)
+                ctx.fillEllipse(in: CGRect(x: bx - 0.0020, y: by - 0.0020, width: 0.0040, height: 0.0040))
+                fill(warmGold, min(1.0, bulbGlow * 0.92))
+                ctx.fillEllipse(in: CGRect(x: bx - 0.00075, y: by - 0.00075, width: 0.0015, height: 0.0015))
+            }
+        case .newYear:
+            let champagne = RGB(0xf7e3b2)
+            let glow = max(0.28, s.lamps)
+            for bx in [-0.0235, -0.0105, 0.041] {
+                let by = bx > 0 ? -0.0475 : -0.011
+                fill(champagne, glow * 0.32)
+                ctx.fillEllipse(in: CGRect(x: bx - 0.0026, y: by - 0.0026, width: 0.0052, height: 0.0052))
+                fill(RGB(0xfff4d6), glow * 0.92)
+                ctx.fillEllipse(in: CGRect(x: bx - 0.0009, y: by - 0.0009, width: 0.0018, height: 0.0018))
+            }
+        case .anniversary:
+            let lanternGlow = max(0.35, max(s.lamps, s.gold * 0.8))
+            for bx in [-0.036, -0.010, 0.056] {
+                let by = -0.004
+                fill(RGB(0xffa43b), lanternGlow * 0.34)
+                ctx.fillEllipse(in: CGRect(x: bx - 0.0032, y: by - 0.0032, width: 0.0064, height: 0.0064))
+                fill(RGB(0xffe2a3), lanternGlow * 0.94)
+                ctx.fillEllipse(in: CGRect(x: bx - 0.0011, y: by - 0.0011, width: 0.0022, height: 0.0022))
+            }
+        default:
+            break
+        }
         ctx.restoreGState()
 
         // Near banks leave a clear corridor through the centre of the lake.

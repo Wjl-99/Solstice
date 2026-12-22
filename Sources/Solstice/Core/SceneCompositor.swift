@@ -64,12 +64,17 @@ final class SceneCompositor {
         else { throw RenderError.metal }
         typealias Vec = SIMD4<Float>
         func rgb(_ c:RGB) -> Vec { Vec(Float(c.r),Float(c.g),Float(c.b),1) }
+        let christmasFlag: Float = s.specialDay.kind == .christmas ? 1 : 0
+        let newYearFlag: Float = s.specialDay.kind == .newYear ? 1 : 0
+        let anniversaryFlag: Float = s.specialDay.kind == .anniversary ? 1 : 0
+        let accentFlag: Float = (s.specialDay.kind == .solsticeOrEquinox || s.specialDay.kind == .valentine) ? 1 : 0
         let uniforms = [
             rgb(s.sky),rgb(s.middle),rgb(s.haze),rgb(s.ridge),
             Vec(Float(s.sun.x),Float(s.sun.y),Float(s.moon.x),Float(s.moon.y)),
             Vec(Float(s.night),Float(s.stars),Float(s.lamps),Float(s.gold)),
             Vec(Float(s.snow),Float(s.summer),Float(s.spring),Float(s.autumn)),
-            Vec(Float(output.width)/Float(output.height),Float(time),Float(fade),1/Float(output.height))
+            Vec(Float(output.width)/Float(output.height),Float(time),Float(fade),1/Float(output.height)),
+            Vec(christmasFlag,newYearFlag,anniversaryFlag,accentFlag)
         ]
         encoder.setRenderPipelineState(base ? background : animation)
         encoder.setFragmentBytes(uniforms,length:MemoryLayout<Vec>.stride*uniforms.count,index:0)

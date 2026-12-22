@@ -8,12 +8,14 @@ final class LiveWallpaperEngine {
     private var fps = 30
     private var paused = false
     private var date: Date?
+    private var specialDay: SpecialDay?
     var failure: ((String) -> Void)?
 
-    func present(date:Date?,fps:Int,paused:Bool) {
+    func present(date:Date?,fps:Int,paused:Bool,specialDay: SpecialDay? = nil) {
         self.date = date
         self.fps = fps
         self.paused = paused
+        self.specialDay = specialDay
         if observer == nil {
             observer = NotificationCenter.default.publisher(for:NSApplication.didChangeScreenParametersNotification)
                 .debounce(for:.milliseconds(250),scheduler:RunLoop.main)
@@ -31,7 +33,7 @@ final class LiveWallpaperEngine {
             controller.window.alphaValue = 0
             controller.scene.ready = { [weak controller] in controller?.window.alphaValue = 1 }
             controller.scene.failure = failure
-            controller.scene.configure(date:date,fps:fps,paused:paused)
+            controller.scene.configure(date:date,fps:fps,paused:paused,specialDay:specialDay)
             controller.window.orderFrontRegardless()
             return controller
         }
@@ -39,7 +41,7 @@ final class LiveWallpaperEngine {
     }
 
     private func update() {
-        windows.forEach { $0.scene.configure(date:date,fps:fps,paused:paused) }
+        windows.forEach { $0.scene.configure(date:date,fps:fps,paused:paused,specialDay:specialDay) }
     }
 
     func stop() {

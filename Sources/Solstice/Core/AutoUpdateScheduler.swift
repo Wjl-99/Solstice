@@ -4,6 +4,10 @@ import Combine
 @MainActor
 final class AutoUpdateScheduler: ObservableObject {
     let music: AudioPlaybackEngine
+    let hygiene: DesktopHygieneManager
+    let calendar: CalendarAccessManager
+    let weather: WeatherService
+    let widgets: DesktopWidgetManager
     private let defaults: UserDefaults
     private let clock: () -> Date
     private let apply: (Date,Bool) async throws -> Void
@@ -16,6 +20,12 @@ final class AutoUpdateScheduler: ObservableObject {
     @Published private(set) var live: Bool
     @Published private(set) var gentle: Bool
     @Published private(set) var paused = false
+    @Published var specialDaySimulation: SpecialDaySimulation = .automatic {
+        didSet {
+            guard oldValue != specialDaySimulation else { return }
+            checkAndUpdateIfNeeded(force: true)
+        }
+    }
     private var engine: LiveWallpaperEngine?
     private var monitor: PowerMonitor?
     private var pending: (Date,Bool)?
@@ -25,7 +35,21 @@ final class AutoUpdateScheduler: ObservableObject {
          apply: @escaping (Date,Bool) async throws -> Void) {
         self.defaults = defaults
         self.clock = clock
-        music = AudioPlaybackEngine(defaults:defaults,clock:clock)
+        let musicEngine = AudioPlaybackEngine(defaults:defaults,clock:clock)
+        let hygieneManager = DesktopHygieneManager(defaults:defaults)
+        let calendarManager = CalendarAccessManager(defaults:defaults)
+        let weatherService = WeatherService(defaults:defaults)
+        self.music = musicEngine
+        self.hygiene = hygieneManager
+        self.calendar = calendarManager
+        self.weather = weatherService
+        self.widgets = DesktopWidgetManager(
+            defaults: defaults,
+            hygiene: hygieneManager,
+            weather: weatherService,
+            calendar: calendarManager,
+            music: musicEngine
+        )
         self.apply = apply
         now = clock()
         live = !defaults.bool(forKey:"staticMode")
@@ -35,12 +59,34 @@ final class AutoUpdateScheduler: ObservableObject {
         hourly = !defaults.bool(forKey:"dailyOnly")
     }
 
+    func resolvedSpecialDay(for date: Date, simulationOverride: SpecialDaySimulation? = nil) -> SpecialDay {
+        SpecialDayEngine.resolve(
+            date: date,
+            calendar: SeasonEngine.local,
+            calendarEvents: calendar.todayEvents,
+            useCalendarEvents: calendar.enabled,
+            simulation: simulationOverride ?? specialDaySimulation
+        )
+    }
+
+    func atmosphereState(for date: Date, simulationOverride: SpecialDaySimulation? = nil) -> AtmosphereState {
+        let special = resolvedSpecialDay(for: date, simulationOverride: simulationOverride)
+        return AtmosphereState(date, specialDay: special)
+    }
+
     func start() {
         guard events.isEmpty else { return }
         let power = PowerMonitor()
         monitor = power
         paused = power.state.paused
+        let initialDate = pinned ?? clock()
+        let initialState = atmosphereState(for: initialDate)
         music.start(pinned:pinned,suspended:power.state.audioPaused)
+        music.follow(pinned, specialDay: initialState.specialDay)
+        widgets.start(initialDate: initialDate, initialState: initialState)
+        calendar.onEventsUpdated = { [weak self] in
+            self?.checkAndUpdateIfNeeded()
+        }
         power.audioChanged = { [weak self] in self?.music.setSuspended($0) }
         power.changed = { [weak self] value in
             guard let self else { return }
@@ -57,7 +103,10 @@ final class AutoUpdateScheduler: ObservableObject {
         }
         observe(NSWorkspace.shared.notificationCenter,NSWorkspace.didWakeNotification)
         Timer.publish(every:1800,tolerance:90,on:.main,in:.common).autoconnect()
-            .sink { [weak self] _ in self?.checkAndUpdateIfNeeded() }.store(in:&events)
+            .sink { [weak self] _ in
+                self?.calendar.refreshEventsIfAuthorized()
+                self?.checkAndUpdateIfNeeded()
+            }.store(in:&events)
         checkAndUpdateIfNeeded()
     }
 
@@ -97,9 +146,17 @@ final class AutoUpdateScheduler: ObservableObject {
     func checkAndUpdateIfNeeded(now time: Date? = nil, force:Bool = false) {
         let date = time ?? clock()
         now = date
-        music.follow(pinned)
+        let activeDate = pinned ?? date
+        let activeState = atmosphereState(for: activeDate)
+        music.follow(pinned, specialDay: activeState.specialDay)
+        widgets.updateAtmosphere(date: activeDate, state: activeState)
         if live {
-            engine?.present(date:pinned,fps:gentle ? 15 : 30,paused:paused)
+            engine?.present(
+                date: pinned,
+                fps: gentle ? 15 : 30,
+                paused: paused,
+                specialDay: activeState.specialDay
+            )
             return
         }
         if busy {
