@@ -2,6 +2,8 @@
 import PackageDescription
 
 let package = Package(name: "Solstice", platforms: [.macOS(.v13)], targets: [
-    .executableTarget(name: "Solstice"),
+    .executableTarget(name: "Solstice", linkerSettings: [
+        .linkedFramework("AVFoundation"), .linkedFramework("AudioToolbox")
+    ]),
     .testTarget(name: "SolsticeTests", dependencies: ["Solstice"])
 ])

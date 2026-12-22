@@ -35,13 +35,15 @@ struct MenuBarView: View {
                 Text(expanded ? "预览中" : model.pinned != nil ? "已定格" : model.paused && model.live ? "动画已暂停" : "Automatic")
             }.font(.caption.weight(.medium)).foregroundStyle(.secondary)
             LiveThumbnail(date:selected,paused:model.paused || !visible,fps:model.gentle ? 15 : 30)
-                .frame(width:334,height:176).clipShape(RoundedRectangle(cornerRadius:8))
+                .frame(width:334,height:expanded ? 132 : 176).clipShape(RoundedRectangle(cornerRadius:8))
             VStack(alignment:.leading,spacing:5) {
                 Text("\(season.name) · \(season.phase)").font(.system(size:22,design:.serif)).italic()
                     .lineLimit(1).minimumScaleFactor(0.74)
                 Text("\(date.formatted(date:.abbreviated,time:.shortened))   ·   Day \(SeasonEngine.position(date).day)")
                     .font(.system(.callout,design:.monospaced)).foregroundStyle(.secondary)
             }
+            Divider()
+            MusicControls(music:model.music)
             Divider()
             Picker("模式",selection:Binding(get:{ model.live },set:model.setLive)) {
                 Text("动态壁纸（实时）").tag(true)
@@ -111,7 +113,8 @@ struct MenuBarView: View {
         }
         .frame(width:334).toggleStyle(.switch).controlSize(.small).padding(18)
         .onAppear { visible = true; clock = Date(); login = LoginItemManager.enabled; model.checkAndUpdateIfNeeded() }
-        .onDisappear { visible = false; playing = nil; expanded = false }
+        .onChange(of:expanded ? selected : nil) { model.music.preview($0) }
+        .onDisappear { model.music.preview(nil); visible = false; playing = nil; expanded = false }
         .task(id:visible) {
             while visible && !Task.isCancelled {
                 do { try await Task.sleep(for:.seconds(1)) } catch { return }

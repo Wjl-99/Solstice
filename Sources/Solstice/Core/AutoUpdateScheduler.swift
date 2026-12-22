@@ -3,6 +3,7 @@ import Combine
 
 @MainActor
 final class AutoUpdateScheduler: ObservableObject {
+    let music: AudioPlaybackEngine
     private let defaults: UserDefaults
     private let clock: () -> Date
     private let apply: (Date,Bool) async throws -> Void
@@ -24,6 +25,7 @@ final class AutoUpdateScheduler: ObservableObject {
          apply: @escaping (Date,Bool) async throws -> Void) {
         self.defaults = defaults
         self.clock = clock
+        music = AudioPlaybackEngine(defaults:defaults,clock:clock)
         self.apply = apply
         now = clock()
         live = !defaults.bool(forKey:"staticMode")
@@ -38,6 +40,8 @@ final class AutoUpdateScheduler: ObservableObject {
         let power = PowerMonitor()
         monitor = power
         paused = power.state.paused
+        music.start(pinned:pinned,suspended:power.state.audioPaused)
+        power.audioChanged = { [weak self] in self?.music.setSuspended($0) }
         power.changed = { [weak self] value in
             guard let self else { return }
             paused = value
@@ -93,6 +97,7 @@ final class AutoUpdateScheduler: ObservableObject {
     func checkAndUpdateIfNeeded(now time: Date? = nil, force:Bool = false) {
         let date = time ?? clock()
         now = date
+        music.follow(pinned)
         if live {
             engine?.present(date:pinned,fps:gentle ? 15 : 30,paused:paused)
             return

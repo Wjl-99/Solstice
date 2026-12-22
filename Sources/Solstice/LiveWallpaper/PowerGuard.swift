@@ -7,13 +7,15 @@ struct PowerGuard {
     var locked = false
     var inactive = false
     var lowPower = false
-    var paused: Bool { asleep || displayOff || locked || inactive || lowPower }
+    var audioPaused: Bool { asleep || displayOff || locked || inactive }
+    var paused: Bool { audioPaused || lowPower }
 }
 
 @MainActor
 final class PowerMonitor {
     private var tokens = Set<AnyCancellable>()
     private(set) var state = PowerGuard()
+    var audioChanged: ((Bool) -> Void)?
     var changed: ((Bool) -> Void)?
 
     init() {
@@ -36,8 +38,10 @@ final class PowerMonitor {
         center.publisher(for:name).receive(on:RunLoop.main).sink { [weak self] _ in
             guard let self else { return }
             let before = state.paused
+            let wasSilent = state.audioPaused
             state[keyPath:key] = value
             state.lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            if wasSilent != state.audioPaused { audioChanged?(state.audioPaused) }
             if before != state.paused { changed?(state.paused) }
         }.store(in:&tokens)
     }

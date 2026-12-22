@@ -41,6 +41,31 @@ open ./Solstice.app
 - 展开预览后可调节日期与时刻，或播放昼夜、四季演示。只有“定格此刻”会把预览日期和时间应用到桌面。动态模式定格光照后云、水和微粒仍会运动。“回到当前真实时间”解除定格。
 - 导出高清 PNG 会保存选定日期与光照下的 5120 × 2880 画面。动态元素使用固定动画时间以便复现，瞬时水纹和雪花的位置可能与桌面截图不同。
 
+## 钢琴配乐 · 2.1
+
+首次使用默认暂停，点击菜单栏面板的播放按钮启用，音量默认为 35%。播放、静音与音量独立保存，不更改系统音量。锁屏、显示器休眠、系统休眠和切换用户时暂停，恢复后按原来的播放意愿继续。低电量模式只暂停画面动画。
+
+内置曲目为钢琴主题节选，可离线循环。优先使用 macOS 系统钢琴音色，缺失或渲染失败时改用内置泛音合成。音色库及第三方录音均不随包分发。曲目跟随画面的季节和昼夜阶段，冬季规则优先。预览停留 0.6 秒后选曲。切换时淡出 3 秒、停顿约 1.5 秒、再淡入 3 秒。收起预览后回到真实时间或已定格的时刻。
+
+点击「自定义配乐文件夹…」在 Finder 打开 `~/Library/Application Support/Solstice/Audio/` 并生成 README.txt。放入自己有权使用的单声道或立体声录音，播放中约每 5 秒检查一次。以下示例可将扩展名替换为 mp3、wav、flac 或 aiff。多份同名文件按 m4a、mp3、wav、flac、aiff 的顺序尝试解码。移除自定义录音即可恢复钢琴。
+
+| 场景 | 作曲家与曲目 | 示例文件名 |
+| --- | --- | --- |
+| 冬夜及蓝调 | Satie · Gymnopédie No. 1 | `winter_night_gymnopedie.m4a` |
+| 冬季日间及黄金时刻 | Satie · Gnossienne No. 1 | `winter_day_snow.m4a` |
+| 春夏秋黄金时刻 | Liszt · Liebestraum No. 3 | `golden_hour_liebestraum.m4a` |
+| 春秋夜及蓝调 | Chopin · Nocturne in E-flat Major, Op. 9 No. 2 | `night_chopin_nocturne.m4a` |
+| 夏夜及蓝调 | Debussy · Clair de Lune | `summer_night_clair_de_lune.m4a` |
+| 春季日间 | Grieg · Morning Mood | `spring_day_morning.m4a` |
+| 夏秋日间 | Schumann · Träumerei, Op. 15 No. 7 | `day_schumann_traumerei.m4a` |
+
+### 乐谱参考
+
+主题节选重新编配了声部、力度、踏板、节奏及循环收束。参考了 [李斯特乐谱](https://www.thepianonotes.com/wp-content/uploads/2021/09/Liebestraum-Sheet-Music-Franz-Liszt-thepianonotes.com_.pdf) 与 Mutopia Project 的以下排谱。
+
+- [Gymnopédie](https://github.com/MutopiaProject/MutopiaProject/blob/master/ftp/SatieE/gymnopedie_1/gymnopedie_1.ly) · Evin Robertson，[Clair de Lune](https://github.com/MutopiaProject/MutopiaProject/blob/master/ftp/DebussyC/L75/debussy_Ste_Bergamesq_Clair/debussy_Ste_Bergamesq_Clair.ly) · Keith OHara，[Träumerei](https://github.com/MutopiaProject/MutopiaProject/blob/master/ftp/SchumannR/O15/SchumannOp15No07/SchumannOp15No07.ly) · Ying-Chun Liu（CC0）。
+- [Gnossienne](https://github.com/MutopiaProject/MutopiaProject/blob/master/ftp/SatieE/Gnossienne/no_1/no_1.ly) · Knute Snortum，[Nocturne](https://github.com/MutopiaProject/MutopiaProject/blob/master/ftp/ChopinFF/O9/chopin_nocturne_op9_n2/chopin_nocturne_op9_n2.ly) · Renato Biolcati Rinaldi（排谱采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)）。
+
 ## 合成与时间模型
 
 本地公历提供日期和时刻，八个固定季节锚点按年循环插值，闰日连续映射。日照按北纬 48°、本地 12 点太阳正午估算。月亮采用与太阳相对的艺术化轨迹。这些值不依赖定位，也不代表所在地的天文预报。

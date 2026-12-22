@@ -48,6 +48,8 @@ struct SeasonEngine {
 struct AtmosphereState {
     let yearProgress, dayProgress: Double
     let name, phase: String
+    enum Season { case winter, spring, summer, autumn }
+    let season: Season
     let leaves, snow, summer, autumn, spring: Double
     let daylight, sunrise, sunset, night, stars, lamps, gold: Double
     let sun, moon: CGPoint
@@ -77,6 +79,12 @@ struct AtmosphereState {
         let u = (d-points[i]+(d < points[i] ? 365 : 0))/(points[j]-points[i]+(j == 0 ? 365 : 0))
         let k = smooth(0,1,u)
         name = u < 0.5 ? a.2 : b.2
+        switch u < 0.5 ? i : j {
+        case 1, 2: season = .spring
+        case 3, 4: season = .summer
+        case 5, 6: season = .autumn
+        default: season = .winter
+        }
         leaves = a.7+(b.7-a.7)*k
         snow = a.8+(b.8-a.8)*k
         let tau = Double.pi*2
