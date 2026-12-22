@@ -299,10 +299,17 @@ struct MenuBarView: View {
     private func desktopTab(season: AtmosphereState) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("净空桌面 · NON-DESTRUCTIVE")
-                    .font(.caption2.weight(.medium))
-                    .tracking(1.4)
-                    .foregroundStyle(.secondary)
+                HStack {
+                    Text("净空桌面 · NON-DESTRUCTIVE")
+                        .font(.caption2.weight(.medium))
+                        .tracking(1.4)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(hygiene.isFullyCleanDesktop ? "一键全部恢复" : "一键完全净空") {
+                        hygiene.setFullCleanDesktop(!hygiene.isFullyCleanDesktop)
+                    }
+                    .disabled(hygiene.busy)
+                }
 
                 Toggle(
                     "隐藏系统原生桌面图标",
@@ -313,16 +320,18 @@ struct MenuBarView: View {
                 )
                 .disabled(hygiene.busy)
 
-                HStack {
-                    Toggle("退出时自动恢复图标", isOn: $hygiene.restoreOnQuit)
-                    Spacer()
-                    if hygiene.desktopIconsHidden {
-                        Button("一键恢复") { hygiene.restoreDesktopIcons() }
-                            .disabled(hygiene.busy)
-                    }
-                }
+                Toggle(
+                    "隐藏系统原生桌面小组件（通知中心）",
+                    isOn: Binding(
+                        get: { hygiene.desktopWidgetsHidden },
+                        set: { hygiene.setDesktopWidgetsHidden($0) }
+                    )
+                )
+                .disabled(hygiene.busy)
 
-                Text("仅切换 Finder 显示开关，绝不移动、改名或删除 ~/Desktop 文件。")
+                Toggle("退出 Solstice 时自动恢复原生桌面", isOn: $hygiene.restoreOnQuit)
+
+                Text("仅切换系统显示开关，绝不移动、改名或删除 ~/Desktop 文件或小组件配置。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

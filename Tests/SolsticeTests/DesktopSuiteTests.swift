@@ -6,9 +6,13 @@ import Testing
 private final class MockFinderController: FinderDesktopControlling {
     var storedPreference: Bool?
     var applyHistory: [Bool?] = []
+    var storedStandardHideWidgets: Bool?
+    var storedStageHideWidgets: Bool?
 
-    init(initial: Bool? = nil) {
+    init(initial: Bool? = nil, standardHideWidgets: Bool? = false, stageHideWidgets: Bool? = false) {
         self.storedPreference = initial
+        self.storedStandardHideWidgets = standardHideWidgets
+        self.storedStageHideWidgets = stageHideWidgets
     }
 
     func readCreateDesktopPreference() -> Bool? {
@@ -18,6 +22,15 @@ private final class MockFinderController: FinderDesktopControlling {
     func applyCreateDesktopPreference(_ value: Bool?) throws {
         storedPreference = value
         applyHistory.append(value)
+    }
+
+    func readHideWidgetsPreferences() -> (standard: Bool?, stageManager: Bool?) {
+        (storedStandardHideWidgets, storedStageHideWidgets)
+    }
+
+    func applyHideWidgetsPreferences(standard: Bool?, stageManager: Bool?) throws {
+        storedStandardHideWidgets = standard
+        storedStageHideWidgets = stageManager
     }
 }
 
@@ -338,6 +351,26 @@ struct DesktopSuiteTests {
         }
         #expect(!manager.desktopIconsHidden)
         #expect(mockFinder.storedPreference == nil)
+
+        // Full clean desktop hides BOTH native desktop icons and macOS native desktop widgets, then restores cleanly
+        manager.setFullCleanDesktop(true)
+        for _ in 0..<40 where manager.busy {
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        #expect(manager.isFullyCleanDesktop)
+        #expect(mockFinder.storedPreference == false)
+        #expect(mockFinder.storedStandardHideWidgets == true)
+        #expect(mockFinder.storedStageHideWidgets == true)
+
+        manager.setFullCleanDesktop(false)
+        for _ in 0..<40 where manager.busy {
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        #expect(!manager.desktopIconsHidden)
+        #expect(!manager.desktopWidgetsHidden)
+        #expect(mockFinder.storedPreference == nil)
+        #expect(mockFinder.storedStandardHideWidgets == false)
+        #expect(mockFinder.storedStageHideWidgets == false)
     }
 
     // MARK: - 6. Special Day Visual Rendering & Adaptive Contrast
