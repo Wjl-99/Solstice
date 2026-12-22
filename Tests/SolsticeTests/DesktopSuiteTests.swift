@@ -195,6 +195,26 @@ struct DesktopSuiteTests {
         let backToNormalized = WidgetLayoutStore.normalizedPoint(for: snapped, widgetSize: size, in: displayCompact, margin: margin)
         #expect(abs(backToNormalized.x - 0.0) < 0.001)
         #expect(abs(backToNormalized.y - 1.0) < 0.001)
+
+        // Obstacle avoidance: a widget placed over a top-left macOS native widget block is nudged cleanly clear
+        let laptop = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let nativeWidgetBlock = CGRect(x: 8, y: 500, width: 360, height: 362)
+        let clockSize = DesktopWidgetKind.clock.preferredSize()
+        let collidedStart = CGPoint(x: 32, y: 700)
+        let avoided = WidgetLayoutStore.avoidingObstacles(
+            preferredOrigin: collidedStart,
+            widgetSize: clockSize,
+            in: laptop,
+            obstacles: [nativeWidgetBlock],
+            margin: margin,
+            padding: 14
+        )
+        let avoidedRect = CGRect(origin: avoided, size: clockSize)
+        #expect(!avoidedRect.intersects(nativeWidgetBlock))
+        #expect(avoidedRect.minX >= laptop.minX + margin)
+        #expect(avoidedRect.maxX <= laptop.maxX - margin)
+        #expect(avoidedRect.minY >= laptop.minY + margin)
+        #expect(avoidedRect.maxY <= laptop.maxY - margin)
     }
 
     // MARK: - 4. Weather Parser Fault Tolerance (Offline Mock Data)

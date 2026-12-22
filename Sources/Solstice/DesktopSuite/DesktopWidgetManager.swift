@@ -53,13 +53,15 @@ enum DesktopWidgetKind: String, CaseIterable, Identifiable, Codable {
     var defaultNormalizedPoint: NormalizedPoint {
         switch self {
         case .clock:
-            return NormalizedPoint(x: 0.025, y: 0.94)
+            // Open upper sky to the right of macOS's default top-left native widget column.
+            return NormalizedPoint(x: 0.36, y: 0.94)
         case .weather:
-            return NormalizedPoint(x: 0.975, y: 0.94)
+            return NormalizedPoint(x: 0.985, y: 0.94)
         case .calendar:
-            return NormalizedPoint(x: 0.025, y: 0.66)
+            // Neatly stacked on the right column beneath Weather.
+            return NormalizedPoint(x: 0.985, y: 0.69)
         case .desktopShelf:
-            return NormalizedPoint(x: 1.0, y: 0.50)
+            return NormalizedPoint(x: 1.0, y: 0.42)
         }
     }
 }
@@ -88,6 +90,10 @@ struct WidgetLayoutStore {
     init(defaults: UserDefaults = .standard, keyPrefix: String = "solstice.widget.pos.") {
         self.defaults = defaults
         self.keyPrefix = keyPrefix
+    }
+
+    func hasCustomPosition(for kind: DesktopWidgetKind) -> Bool {
+        defaults.data(forKey: keyPrefix + kind.rawValue) != nil
     }
 
     func position(for kind: DesktopWidgetKind) -> NormalizedPoint {
@@ -187,6 +193,62 @@ struct WidgetLayoutStore {
         }
 
         return CGPoint(x: x.rounded(), y: y.rounded())
+    }
+
+    /// Nudges a preferred origin away from occupied obstacle frames (e.g., macOS native desktop widgets
+    /// or sibling Solstice widgets) while staying strictly clamped within `screenFrame`.
+    static func avoidingObstacles(
+        preferredOrigin: CGPoint,
+        widgetSize: CGSize,
+        in screenFrame: CGRect,
+        obstacles: [CGRect],
+        margin: CGFloat = 18,
+        padding: CGFloat = 14
+    ) -> CGPoint {
+        let minX = screenFrame.minX + margin
+        let maxX = max(minX, screenFrame.maxX - widgetSize.width - margin)
+        let minY = screenFrame.minY + margin
+        let maxY = max(minY, screenFrame.maxY - widgetSize.height - margin)
+
+        func clamp(_ pt: CGPoint) -> CGPoint {
+            CGPoint(
+                x: min(maxX, max(minX, pt.x.rounded())),
+                y: min(maxY, max(minY, pt.y.rounded()))
+            )
+        }
+
+        let paddedObstacles = obstacles.map { $0.insetBy(dx: -padding, dy: -padding) }
+        func overlaps(_ origin: CGPoint) -> Bool {
+            let rect = CGRect(origin: origin, size: widgetSize)
+            return paddedObstacles.contains { $0.intersects(rect) }
+        }
+
+        let initial = clamp(preferredOrigin)
+        if !overlaps(initial) { return initial }
+
+        var candidates: [CGPoint] = []
+        for obs in paddedObstacles {
+            candidates.append(clamp(CGPoint(x: obs.maxX + 2, y: initial.y)))
+            candidates.append(clamp(CGPoint(x: initial.x, y: obs.minY - widgetSize.height - 2)))
+            candidates.append(clamp(CGPoint(x: obs.minX - widgetSize.width - 2, y: initial.y)))
+            candidates.append(clamp(CGPoint(x: initial.x, y: obs.maxY + 2)))
+        }
+        // Fallback open-sky & lakeside anchors
+        candidates.append(contentsOf: [
+            clampedOrigin(for: NormalizedPoint(x: 0.38, y: 0.94), widgetSize: widgetSize, in: screenFrame, margin: margin),
+            clampedOrigin(for: NormalizedPoint(x: 0.985, y: 0.94), widgetSize: widgetSize, in: screenFrame, margin: margin),
+            clampedOrigin(for: NormalizedPoint(x: 0.985, y: 0.68), widgetSize: widgetSize, in: screenFrame, margin: margin),
+            clampedOrigin(for: NormalizedPoint(x: 0.025, y: 0.08), widgetSize: widgetSize, in: screenFrame, margin: margin),
+            clampedOrigin(for: NormalizedPoint(x: 0.985, y: 0.08), widgetSize: widgetSize, in: screenFrame, margin: margin)
+        ])
+
+        let clear = candidates.filter { !overlaps($0) }
+        if let nearest = clear.min(by: {
+            hypot($0.x - initial.x, $0.y - initial.y) < hypot($1.x - initial.x, $1.y - initial.y)
+        }) {
+            return nearest
+        }
+        return initial
     }
 }
 
@@ -609,6 +671,62 @@ final class DesktopWidgetManager: ObservableObject {
         (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
     }
 
+    /// Detects on-screen macOS native desktop widgets (language-independent via desktop-widget window layer)
+    /// and converts their CoreGraphics bounds into AppKit screen coordinates.
+    private func systemDesktopWidgetFrames() -> [CGRect] {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]],
+              let primaryScreenHeight = NSScreen.screens.first?.frame.maxY else {
+            return []
+        }
+        let iconLevel = Int(CGWindowLevelForKey(.desktopIconWindow))
+        let myPID = Int(ProcessInfo.processInfo.processIdentifier)
+        let screenArea = targetScreenFrame.width * targetScreenFrame.height
+
+        var rects: [CGRect] = []
+        for entry in list {
+            guard let layer = entry[kCGWindowLayer as String] as? Int,
+                  layer >= iconLevel && layer <= iconLevel + 4,
+                  let pid = entry[kCGWindowOwnerPID as String] as? Int,
+                  pid != myPID,
+                  let boundsDict = entry[kCGWindowBounds as String] as? [String: Any],
+                  let cgRect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else {
+                continue
+            }
+            let owner = (entry[kCGWindowOwnerName as String] as? String) ?? ""
+            if owner == "Window Server" || owner == "Dock" || owner == "Finder" { continue }
+            let area = cgRect.width * cgRect.height
+            guard cgRect.width >= 40, cgRect.height >= 40, area < screenArea * 0.65 else { continue }
+            // Convert CG top-left coordinates to AppKit bottom-left coordinates.
+            let appKitY = primaryScreenHeight - cgRect.origin.y - cgRect.height
+            let appKitRect = CGRect(x: cgRect.origin.x, y: appKitY, width: cgRect.width, height: cgRect.height)
+            if appKitRect.intersects(targetScreenFrame) {
+                rects.append(appKitRect)
+            }
+        }
+        return rects
+    }
+
+    private func resolvedOrigin(for kind: DesktopWidgetKind, size: CGSize) -> CGPoint {
+        let base = WidgetLayoutStore.clampedOrigin(
+            for: layoutStore.position(for: kind),
+            widgetSize: size,
+            in: targetScreenFrame
+        )
+        // Respect explicit user drag positions; for default placements, automatically avoid macOS native widgets
+        // and already-placed Solstice widgets.
+        guard !layoutStore.hasCustomPosition(for: kind) else { return base }
+        var obstacles = systemDesktopWidgetFrames()
+        for (otherKind, otherWindow) in windows where otherKind != kind {
+            obstacles.append(otherWindow.frame)
+        }
+        return WidgetLayoutStore.avoidingObstacles(
+            preferredOrigin: base,
+            widgetSize: size,
+            in: targetScreenFrame,
+            obstacles: obstacles
+        )
+    }
+
     private func syncWindows() {
         for kind in DesktopWidgetKind.allCases {
             if enabledWidgets.contains(kind) {
@@ -627,11 +745,7 @@ final class DesktopWidgetManager: ObservableObject {
 
     private func createWindow(for kind: DesktopWidgetKind) {
         let size = kind.preferredSize(shelfExpanded: kind == .desktopShelf && shelfExpanded)
-        let origin = WidgetLayoutStore.clampedOrigin(
-            for: layoutStore.position(for: kind),
-            widgetSize: size,
-            in: targetScreenFrame
-        )
+        let origin = resolvedOrigin(for: kind, size: size)
         let frame = CGRect(origin: origin, size: size)
         let window = WidgetDesktopWindow(
             contentRect: frame,
@@ -652,6 +766,7 @@ final class DesktopWidgetManager: ObservableObject {
         window.ignoresMouseEvents = false
 
         let host = NSHostingView(rootView: DesktopWidgetHostView(kind: kind, manager: self))
+        host.sizingOptions = []
         host.frame = CGRect(origin: .zero, size: size)
         host.autoresizingMask = [.width, .height]
         window.contentView = host
@@ -662,11 +777,7 @@ final class DesktopWidgetManager: ObservableObject {
     private func updateWindowFrame(for kind: DesktopWidgetKind, animated: Bool) {
         guard let window = windows[kind] else { return }
         let size = kind.preferredSize(shelfExpanded: kind == .desktopShelf && shelfExpanded)
-        let origin = WidgetLayoutStore.clampedOrigin(
-            for: layoutStore.position(for: kind),
-            widgetSize: size,
-            in: targetScreenFrame
-        )
+        let origin = resolvedOrigin(for: kind, size: size)
         let nextFrame = CGRect(origin: origin, size: size)
         window.setFrame(nextFrame, display: true, animate: animated)
     }
