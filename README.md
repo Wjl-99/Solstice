@@ -14,6 +14,16 @@ macOS 13+ 原生菜单栏动态壁纸。使用 SwiftUI、AppKit、CoreGraphics�
 | 秋日暮色 | 冬夜星空 |
 | ![Autumn](docs/images/autumn_dusk.jpg) | ![Winter](docs/images/winter_starry_night.jpg) |
 
+## Solstice 2.2 · 桌面微件
+
+[下载 2.2 通用版](https://github.com/Wjl-99/Solstice/releases/tag/v2.2) · [版本说明](CHANGELOG.md)
+
+在菜单栏打开「融入壁纸的桌面微件」，分别开启时钟与日期、天气、日历日程或桌面文件抽屉。选择「自由拖拽排版」调整位置，完成后选择「锁定布局」。需要重新开始时点击「重置微件排版」。四季边框效果可单独关闭。
+
+- **天气** 支持城市名或纬度、经度。查询时会将城市名或坐标发送至 [Open-Meteo](https://open-meteo.com/)。
+- **日历** 可按需开启只读联动。授权后可显示今日日程并识别生日与纪念日。
+- **桌面整理** 可独立隐藏系统桌面图标和原生小组件。关闭对应隐藏开关即可恢复，也可勾选「退出 Solstice 时自动恢复原生桌面」。切换原生小组件时无需重启 Dock。
+
 ## 安装
 
 在 [Releases](https://github.com/Wjl-99/Solstice/releases/latest) 下载文件名含 `macOS-universal` 的 ZIP，解压并将 Solstice.app 拖到“应用程序”。退出旧版，再打开新版，点击菜单栏日出图标即可调整设置。通用包包含 Apple Silicon 和 Intel 两个架构。应用使用临时签名，未经 Apple 公证，macOS 可能阻止直接打开。也可从下面的源码自行构建。
