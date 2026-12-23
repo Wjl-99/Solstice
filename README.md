@@ -88,7 +88,7 @@ CoreGraphics 绘制透明林岸与教堂，Metal 按需合成山体、雪线和�
 swift run -c release Solstice --export-samples /tmp/solstice-samples-v2
 ```
 
-CLI 入口跳过 App、桌面窗口与壁纸写入。输出 spring_morning、summer_golden_hour、summer_night_fireflies、autumn_dusk、winter_midday_snow 和 winter_starry_night 六张 PNG，覆盖该目录下的同名文件。
+CLI 入口跳过 App、桌面窗口与壁纸写入。输出 spring_morning、summer_golden_hour、summer_night_fireflies、autumn_dusk、winter_midday_snow 和 winter_starry_night 六张四季样图，另有 special_christmas_night、special_newyear_night 和 special_anniversary_dusk 三张特别场景。共九张 5120 × 2880 PNG，会覆盖该目录下的同名文件。
 
 
 ![Winter snow](docs/images/winter_midday_snow.jpg)
