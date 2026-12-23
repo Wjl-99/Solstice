@@ -1,6 +1,8 @@
 import AppKit
 import Combine
 
+extension Notification.Name { static let galleryChanged = Notification.Name("Solstice.galleryChanged") }
+
 @MainActor
 final class LiveWallpaperEngine {
     private var windows = [DesktopWindowController]()

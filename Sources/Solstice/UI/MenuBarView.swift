@@ -175,6 +175,7 @@ struct MenuBarView: View {
 
     private func ambientTab(date: Date, season: AtmosphereState, dayCount: Double) -> some View {
         VStack(alignment: .leading, spacing: 10) {
+            GalleryControls(model:model)
             LiveThumbnail(
                 date: selected,
                 paused: model.paused || !visible,
@@ -430,26 +431,7 @@ struct MenuBarView: View {
 
             Divider()
 
-            VStack(alignment: .leading, spacing: 5) {
-                Text("曲目编排 · REPERTOIRE")
-                    .font(.caption2.weight(.medium))
-                    .tracking(1.4)
-                    .foregroundStyle(.secondary)
-
-                ForEach(ClassicalTrack.allCases) { track in
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(track.info.title)
-                            .font(.caption)
-                            .fontWeight(model.music.track == track ? .semibold : .regular)
-                            .lineLimit(1)
-                        Spacer()
-                        Text(track.info.mood)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-            }
+            RecordingSlots(music:model.music)
         }
     }
 

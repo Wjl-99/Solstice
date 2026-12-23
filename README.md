@@ -14,6 +14,18 @@ macOS 13+ 原生菜单栏动态壁纸。使用 SwiftUI、AppKit、CoreGraphics�
 | 秋日暮色 | 冬夜星空 |
 | ![Autumn](docs/images/autumn_dusk.jpg) | ![Winter](docs/images/winter_starry_night.jpg) |
 
+## Live Gallery · 主分支开发版
+
+本节的画廊和录音播放器需要从源码构建。已发布的 2.2 安装包仍使用旧版画面和配乐。
+
+| 北欧静海灯塔 | 欧洲古典画廊 |
+| --- | --- |
+| ![海岸雾与灯塔](docs/images/nordic_blue_hour.jpg) | ![莫奈海岸的黄昏调色](docs/images/european_dusk.jpg) |
+
+在「氛围」选择阿尔卑斯静湖、北欧静海灯塔、欧洲古典画廊或自定义画廊。欧洲画廊首次使用请点击下载原画。原作是莫奈 1867 年的 [The Beach at Sainte-Adresse](https://commons.wikimedia.org/?curid=80546371)，芝加哥艺术博物馆藏，公有领域，3000 × 2198。上图展示了日落调色效果。
+
+可将 1 张或 4 张图拖到画廊栏，或点击「导入」。四张图按文件名自然排序，建议命名为 01 春、02 夏、03 秋、04 冬。图片居中裁切并保存在 `~/Library/Application Support/Solstice/Gallery/`，缺图时回退到阿尔卑斯静湖。更换画廊会直接更新桌面，在静态模式下会设置新的系统壁纸。
+
 ## Solstice 2.2 · 桌面微件
 
 [下载 2.2 通用版](https://github.com/Wjl-99/Solstice/releases/tag/v2.2) · [版本说明](CHANGELOG.md)
@@ -51,13 +63,19 @@ open ./Solstice.app
 - 展开预览后可调节日期与时刻，或播放昼夜、四季演示。只有“定格此刻”会把预览日期和时间应用到桌面。动态模式定格光照后云、水和微粒仍会运动。“回到当前真实时间”解除定格。
 - 导出高清 PNG 会保存选定日期与光照下的 5120 × 2880 画面。动态元素使用固定动画时间以便复现，瞬时水纹和雪花的位置可能与桌面截图不同。
 
-## 钢琴配乐 · 2.1
+## 真人钢琴录音 · 主分支开发版
 
 首次使用默认暂停，点击菜单栏面板的播放按钮启用，音量默认为 35%。播放、静音与音量独立保存，不更改系统音量。锁屏、显示器休眠、系统休眠和切换用户时暂停，恢复后按原来的播放意愿继续。低电量模式只暂停画面动画。
 
-内置曲目为钢琴主题节选，可离线循环。优先使用 macOS 系统钢琴音色，缺失或渲染失败时改用内置泛音合成。音色库及第三方录音均不随包分发。曲目跟随画面的季节和昼夜阶段，冬季规则优先。预览停留 0.6 秒后选曲。切换时淡出 3 秒、停顿约 1.5 秒、再淡入 3 秒。收起预览后回到真实时间或已定格的时刻。
+在「配乐」点击一键下载。也可将自己的录音拖到对应曲目行或点击「选择」。只播放可解码的单声道或立体声录音，空槽位保持安静。预览停留 0.6 秒后选曲，切换时两路录音重叠 4 秒，按等功率曲线调节音量。响度通过多点采样估计。
 
-点击「自定义配乐文件夹…」在 Finder 打开 `~/Library/Application Support/Solstice/Audio/` 并生成 README.txt。放入自己有权使用的单声道或立体声录音，播放中约每 5 秒检查一次。以下示例可将扩展名替换为 mp3、wav、flac 或 aiff。多份同名文件按 m4a、mp3、wav、flac、aiff 的顺序尝试解码。移除自定义录音即可恢复钢琴。
+```sh
+./scripts/fetch_media_assets.sh                          # 获取曲库和画作
+./scripts/fetch_media_assets.sh winter_night_gymnopedie  # 仅冬夜
+./scripts/fetch_media_assets.sh monet                    # 仅画作
+```
+
+脚本和应用读取同一份 [清单](Sources/Solstice/manifest.json)。下载来自 Wikimedia Commons 的 MP3 转码及 JPEG，校验 SHA-256 和解码结果。已完成的文件会跳过，失败时可重试。音频在 `~/Library/Application Support/Solstice/Audio/Collection/`。个人文件保存在上一级 Audio 目录，优先于下载版本。支持 MP3、M4A、WAV、FLAC 和 AIFF，直接放入文件夹时使用下表文件名替换扩展名。应用内导入时会保留同名旧录音的备份。
 
 | 场景 | 作曲家与曲目 | 示例文件名 |
 | --- | --- | --- |
@@ -66,21 +84,24 @@ open ./Solstice.app
 | 春夏秋黄金时刻 | Liszt · Liebestraum No. 3 | `golden_hour_liebestraum.m4a` |
 | 春秋夜及蓝调 | Chopin · Nocturne in E-flat Major, Op. 9 No. 2 | `night_chopin_nocturne.m4a` |
 | 夏夜及蓝调 | Debussy · Clair de Lune | `summer_night_clair_de_lune.m4a` |
-| 春季日间 | Grieg · Morning Mood | `spring_day_morning.m4a` |
+| 春季日间 | Debussy · Arabesque No. 1 | `spring_day_arabesque.m4a` |
 | 夏秋日间 | Schumann · Träumerei, Op. 15 No. 7 | `day_schumann_traumerei.m4a` |
+| 圣诞 | Tchaikovsky · Dance of the Sugar Plum Fairy | `special_christmas_nutcracker.m4a` |
+| 新年（仅手动导入） | Beethoven · Ode to Joy | `special_newyear_ode_to_joy.m4a` |
 
-### 乐谱参考
+### 录音来源
 
-主题节选重新编配了声部、力度、踏板、节奏及循环收束。参考了 [李斯特乐谱](https://www.thepianonotes.com/wp-content/uploads/2021/09/Liebestraum-Sheet-Music-Franz-Liszt-thepianonotes.com_.pdf) 与 Mutopia Project 的以下排谱。
+录音不随源码或应用分发。以下为来源页标注的录音许可，点击曲名可查看演奏和授权信息。
 
-- [Gymnopédie](https://github.com/MutopiaProject/MutopiaProject/blob/master/ftp/SatieE/gymnopedie_1/gymnopedie_1.ly) · Evin Robertson，[Clair de Lune](https://github.com/MutopiaProject/MutopiaProject/blob/master/ftp/DebussyC/L75/debussy_Ste_Bergamesq_Clair/debussy_Ste_Bergamesq_Clair.ly) · Keith OHara，[Träumerei](https://github.com/MutopiaProject/MutopiaProject/blob/master/ftp/SchumannR/O15/SchumannOp15No07/SchumannOp15No07.ly) · Ying-Chun Liu（CC0）。
-- [Gnossienne](https://github.com/MutopiaProject/MutopiaProject/blob/master/ftp/SatieE/Gnossienne/no_1/no_1.ly) · Knute Snortum，[Nocturne](https://github.com/MutopiaProject/MutopiaProject/blob/master/ftp/ChopinFF/O9/chopin_nocturne_op9_n2/chopin_nocturne_op9_n2.ly) · Renato Biolcati Rinaldi（排谱采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)）。
+- 公有领域：[Gymnopédie](https://commons.wikimedia.org/?curid=3432550) · Robin Alciatore，[Gnossienne](https://commons.wikimedia.org/?curid=12402239) · La Pianista，[Clair de Lune](https://commons.wikimedia.org/?curid=35176940) · Laurens Goedhart，[Träumerei](https://commons.wikimedia.org/?curid=3434462) · Musopen。
+- [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/)：[Liebestraum](https://commons.wikimedia.org/?curid=1066029) · Al Goldstein Collection / Pandora。
+- [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)：[Nocturne](https://commons.wikimedia.org/?curid=45335858)、[Arabesque](https://commons.wikimedia.org/?curid=49096199) · Patrizia Prati，[Dance of the Sugar Plum Fairy](https://commons.wikimedia.org/?curid=94006102) · Jason M. C., Han。
 
 ## 合成与时间模型
 
 本地公历提供日期和时刻，八个固定季节锚点按年循环插值，闰日连续映射。日照按北纬 48°、本地 12 点太阳正午估算。月亮采用与太阳相对的艺术化轨迹。这些值不依赖定位，也不代表所在地的天文预报。
 
-CoreGraphics 绘制透明林岸与教堂，Metal 按需合成山体、雪线和明暗并缓存为纹理。正常实时模式约每分钟更新一次底图，旧纹理在四秒内淡出。实时着色器负责天体、云气、星光、水面、暖窗、微粒与纸纹。桌面、菜单栏和 CLI 共用合成器。
+CoreGraphics 绘制透明林岸或载入画作，Metal 按需合成山体、雪线和明暗并缓存为纹理。正常实时模式约每分钟更新一次底图，旧纹理在四秒内淡出。实时着色器负责天体、云气、星光、水面、岸灯、微粒与纸纹。桌面、菜单栏和 CLI 共用合成器。
 
 ## 无界面导出
 
@@ -88,7 +109,7 @@ CoreGraphics 绘制透明林岸与教堂，Metal 按需合成山体、雪线和�
 swift run -c release Solstice --export-samples /tmp/solstice-samples-v2
 ```
 
-CLI 入口跳过 App、桌面窗口与壁纸写入。输出 spring_morning、summer_golden_hour、summer_night_fireflies、autumn_dusk、winter_midday_snow 和 winter_starry_night 六张四季样图，另有 special_christmas_night、special_newyear_night 和 special_anniversary_dusk 三张特别场景。共九张 5120 × 2880 PNG，会覆盖该目录下的同名文件。
+CLI 入口跳过 App、桌面窗口与壁纸写入。输出 spring_morning、summer_golden_hour、summer_night_fireflies、autumn_dusk、winter_midday_snow 和 winter_starry_night 六张四季样图，另有 special_christmas_night、special_newyear_night 和 special_anniversary_dusk 三张特别场景。另有两张北欧海岸。已下载莫奈画作时会增加三张欧洲画廊样图，共十四张 5120 × 2880 PNG，会覆盖该目录下的同名文件。
 
 
 ![Winter snow](docs/images/winter_midday_snow.jpg)

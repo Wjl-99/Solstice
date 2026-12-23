@@ -34,6 +34,9 @@ struct MusicControls: View {
                     .monospacedDigit().frame(width:36,alignment:.trailing)
                 Button("自定义配乐文件夹…",action:music.openFolder)
             }.font(.caption).foregroundStyle(.secondary)
+            if music.origin == .empty {
+                Text("待导入真人钢琴录音 · 点击下载或拖入 MP3 / FLAC").font(.caption)
+            }
             if let message = music.message { Text(message).font(.caption).foregroundStyle(.secondary) }
         }.buttonStyle(.plain)
     }

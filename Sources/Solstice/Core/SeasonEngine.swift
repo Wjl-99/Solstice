@@ -46,6 +46,7 @@ struct SeasonEngine {
 }
 
 struct AtmosphereState {
+    var gallery: GallerySelection?
     let yearProgress, dayProgress: Double
     let name, phase: String
     enum Season: String, CaseIterable, Codable { case winter, spring, summer, autumn }

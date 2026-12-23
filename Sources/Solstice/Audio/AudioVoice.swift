@@ -6,9 +6,9 @@ struct MusicRequest: Equatable {
 }
 
 enum AudioOrigin: String {
+    case collection = "Collection"
     case recording = "Custom Audio"
-    case sampler = "Built-in Piano"
-    case synthesis = "Soft Piano"
+    case empty = "待导入"
 }
 
 protocol PlaybackVoice: AnyObject {
@@ -22,71 +22,59 @@ final class AudioVoice: PlaybackVoice {
     private let engine = AVAudioEngine()
     private var player: AVAudioPlayerNode?
     private var recording: AVAudioFile?
-    private(set) var origin: AudioOrigin = .sampler
+    private(set) var origin: AudioOrigin = .empty
+    private var normalization: Float = 1
     var volume: Float {
         get { engine.mainMixerNode.outputVolume }
-        set { engine.mainMixerNode.outputVolume = newValue }
+        set { engine.mainMixerNode.outputVolume = newValue * normalization }
     }
 
-    init(_ request: MusicRequest, bank: URL = PianoRenderer.bank, offline: Bool = false) throws {
-        for candidate in request.files {
-            guard let file = try? AVAudioFile(forReading:candidate.url), file.length > 0,
-                  (1...2).contains(file.processingFormat.channelCount),
-                  let probe = AVAudioPCMBuffer(pcmFormat:file.processingFormat,frameCapacity:1024)
-            else { continue }
-            do { try file.read(into:probe) } catch { continue }
-            guard probe.frameLength > 0 else { continue }
-            file.framePosition = 0
-            recording = file
-            break
-        }
-
-        var pianoLoop: AVAudioPCMBuffer?
-        let input: AVAudioNode
-        let format: AVAudioFormat
-        if let recording {
-            let node = AVAudioPlayerNode()
-            player = node
-            origin = .recording
-            input = node
-            format = recording.processingFormat
-        } else {
-            let score = PianoScore(request.track)
-            if let loop = try? PianoRenderer.sample(score,bankURL:bank) {
-                let node = AVAudioPlayerNode()
-                player = node
-                input = node
-                format = loop.format
-                pianoLoop = loop
-            } else {
-                origin = .synthesis
-                (input,format) = try PianoRenderer.synthesis(score)
+    static func probe(_ url: URL) throws -> (AVAudioFile, Float) {
+        let file = try AVAudioFile(forReading:url)
+        let fmt = file.processingFormat
+        guard file.length > 0, (1...2).contains(fmt.channelCount),
+              let buffer = AVAudioPCMBuffer(pcmFormat:fmt,frameCapacity:8192)
+        else { throw SoundError.invalidAudio }
+        // Sample the whole performance, ignoring silent lead-ins. Leave headroom for overlap.
+        var peak:Float = 0, power:Float = 0, count:Float = 0
+        for i in 0..<12 {
+            file.framePosition = file.length * Int64(i) / 12
+            try file.read(into:buffer)
+            guard buffer.frameLength > 0, let data = buffer.floatChannelData else {
+                if i == 0 { throw SoundError.invalidAudio }
+                break
+            }
+            for channel in 0..<Int(fmt.channelCount) {
+                var energy: Float = 0
+                for j in 0..<Int(buffer.frameLength) {
+                    let v = data[channel][j]
+                    energy += v*v
+                    peak = max(peak,abs(v))
+                }
+                let rms2 = energy/Float(buffer.frameLength)
+                if rms2 > 0.00001 { power += rms2; count += 1 }
             }
         }
-        engine.attach(input)
-        if origin == .recording {
-            engine.connect(input,to:engine.mainMixerNode,format:format)
-            // Two queued passes keep streaming files gapless without loading an album into RAM.
-            enqueueRecording()
-            enqueueRecording()
-        } else {
-            let eq = AVAudioUnitEQ(numberOfBands:1)
-            let band = eq.bands[0]
-            band.filterType = .lowPass
-            band.frequency = 4700
-            band.bypass = false
-            let hall = AVAudioUnitReverb()
-            hall.loadFactoryPreset(.mediumHall)
-            hall.wetDryMix = 15
-            let stereo = AVAudioFormat(standardFormatWithSampleRate:format.sampleRate,channels:2)!
-            let mixer = AVAudioMixerNode()
-            for node in [mixer,eq,hall] as [AVAudioNode] { engine.attach(node) }
-            engine.connect(input,to:mixer,format:format)
-            engine.connect(mixer,to:eq,format:stereo)
-            engine.connect(eq,to:hall,format:stereo)
-            engine.connect(hall,to:engine.mainMixerNode,format:stereo)
-            if let pianoLoop { player?.scheduleBuffer(pianoLoop,at:nil,options:.loops) }
+        file.framePosition = 0
+        return (file,min(1,0.69/max(peak,0.001),0.092/sqrt(max(0.00001,power/max(1,count)))))
+    }
+
+    init(_ request: MusicRequest, offline: Bool = false) throws {
+        for candidate in request.files {
+            if let (file,level) = try? Self.probe(candidate.url) {
+                origin = candidate.url.deletingLastPathComponent().lastPathComponent == "Collection" ? .collection : .recording
+                recording = file
+                normalization = level
+                break
+            }
         }
+        guard let recording else { throw SoundError.invalidAudio }
+        let node = AVAudioPlayerNode()
+        player = node
+        engine.attach(node)
+        engine.connect(node,to:engine.mainMixerNode,format:recording.processingFormat)
+        enqueueRecording()
+        enqueueRecording()
         volume = 0
         if offline {
             try engine.enableManualRenderingMode(.offline,
@@ -124,3 +112,5 @@ final class AudioVoice: PlaybackVoice {
         return peak
     }
 }
+
+enum SoundError: Error { case invalidAudio }

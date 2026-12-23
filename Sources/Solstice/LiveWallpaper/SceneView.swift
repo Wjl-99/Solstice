@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 final class SceneView: MTKView, MTKViewDelegate {
     private var compositor: SceneCompositor?
+    private var activeGallery: GallerySelection?
     private var texture, previous: MTLTexture?
     private(set) var submittedFrames = 0
     private var rendering = false
@@ -18,6 +19,8 @@ final class SceneView: MTKView, MTKViewDelegate {
     private var tick: Double = 0
     private var lastTime: Int?
     private var state = AtmosphereState(Date())
+    private var changes: NSObjectProtocol?
+    deinit { if let changes { NotificationCenter.default.removeObserver(changes) } }
     var ready: (() -> Void)?
     var failure: ((String) -> Void)?
 
@@ -25,6 +28,9 @@ final class SceneView: MTKView, MTKViewDelegate {
         super.init(frame:.zero,device:MTLCreateSystemDefaultDevice())
         colorPixelFormat = .bgra8Unorm
         colorspace = CGColorSpace(name:CGColorSpace.sRGB)
+        changes = NotificationCenter.default.addObserver(forName:.galleryChanged,object:nil,queue:.main) { [weak self] _ in
+            Task { @MainActor in self?.key = ""; self?.refresh() }
+        }
         delegate = self
         isPaused = true
         preferredFramesPerSecond = 30
@@ -60,7 +66,9 @@ final class SceneView: MTKView, MTKViewDelegate {
         let specialKey = specialDayOverride?.kind.rawValue ?? "auto"
         let next = "\(width)x\(height)-\(time/60)-\(TimeZone.current.secondsFromGMT(for:selected))-\(specialKey)"
         if lastTime != time || next != key {
-            state = AtmosphereState(selected, specialDay: specialDayOverride)
+            var nextState = AtmosphereState(selected, specialDay: specialDayOverride)
+            nextState.gallery = next == key ? state.gallery : GalleryManager.shared.resolve(nextState.season)
+            state = nextState
             lastTime = time
         }
         guard next != key else { return }
@@ -82,7 +90,8 @@ final class SceneView: MTKView, MTKViewDelegate {
                 }.value
                 guard let self else { return }
                 compositor = gpu
-                previous = date == nil && !stopped ? texture : nil
+                previous = date == nil && !stopped && activeGallery?.scene == s.gallery?.scene ? texture : nil
+                activeGallery = s.gallery
                 texture = art
                 transition = CACurrentMediaTime()
                 isPaused = stopped || window == nil
@@ -107,7 +116,9 @@ final class SceneView: MTKView, MTKViewDelegate {
         guard inFlight.wait(timeout:.now()) == .success else { return }
         guard let drawable = currentDrawable else { inFlight.signal(); return }
         do {
-            try compositor.draw(state,texture:texture,into:drawable.texture,previous:previous,
+            var frame = state
+            frame.gallery = activeGallery
+            try compositor.draw(frame,texture:texture,into:drawable.texture,previous:previous,
                 fade:blend,time:elapsed,drawable:drawable,completed:{ [inFlight] in inFlight.signal() })
             submittedFrames += 1
             if let ready { self.ready = nil; ready() }

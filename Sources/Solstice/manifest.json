@@ -1,0 +1,83 @@
+[
+  {
+    "id": "winter_night_gymnopedie",
+    "title": "Satie · Gymnopédie No. 1",
+    "credit": "Robin Alciatore / Musopen",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/?curid=3432550",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/90/Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg/Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg.mp3",
+    "sha256": "664bd754fd049c9b80a3f62fd4e4138d22dad83e54eaa04ec253c5ad826af632"
+  },
+  {
+    "id": "winter_day_snow",
+    "title": "Satie · Gnossienne No. 1",
+    "credit": "La Pianista",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/?curid=12402239",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/91/Satie_-_Gnossienne_1.ogg/Satie_-_Gnossienne_1.ogg.mp3",
+    "sha256": "39e9b9a83e3eb46d82d7c92b571b020300683c48a25c24ee7aeee0ae2ef317ec"
+  },
+  {
+    "id": "golden_hour_liebestraum",
+    "title": "Liszt · Liebestraum No. 3",
+    "credit": "Al Goldstein Collection / Pandora",
+    "license": "CC BY-SA 2.0",
+    "source": "https://commons.wikimedia.org/?curid=1066029",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/0/02/Franz_Liszt_-_Liebestraum%2C_Ab_Major.ogg/Franz_Liszt_-_Liebestraum%2C_Ab_Major.ogg.mp3",
+    "sha256": "4c4b7a4108d8aca5aeca8f70992afc952a99229248e563f837edad8f69f9fb40"
+  },
+  {
+    "id": "night_chopin_nocturne",
+    "title": "Chopin · Nocturne Op. 9 No. 2",
+    "credit": "Patrizia Prati",
+    "license": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/?curid=45335858",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/8/81/Fryderyk_Chopin_-_Nocturne_op._9_n.2_Es-dur_-_Patrizia_Prati.ogg/Fryderyk_Chopin_-_Nocturne_op._9_n.2_Es-dur_-_Patrizia_Prati.ogg.mp3",
+    "sha256": "470a22a3cf833432f248b07e13bd4dad5be93ad85d03063d7c107af5cae5b8a4"
+  },
+  {
+    "id": "summer_night_clair_de_lune",
+    "title": "Debussy · Clair de Lune",
+    "credit": "Laurens Goedhart",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/?curid=35176940",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/b/be/Clair_de_lune_%28Claude_Debussy%29_Suite_bergamasque.ogg/Clair_de_lune_%28Claude_Debussy%29_Suite_bergamasque.ogg.mp3",
+    "sha256": "c17f9be9d917cb4dc99e55bbeb3b53ae1beb5bce8a649bb387ed5ab21f896778"
+  },
+  {
+    "id": "day_schumann_traumerei",
+    "title": "Schumann · Träumerei",
+    "credit": "Musopen",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/?curid=3434462",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/0/06/Robert_Schumann_-_scenes_from_childhood%2C_op._15_-_vii._dreaming.ogg/Robert_Schumann_-_scenes_from_childhood%2C_op._15_-_vii._dreaming.ogg.mp3",
+    "sha256": "e6bc9e39c1c84050dad417bd8338371ce2dc77bd0fac780432d921b8ee964041"
+  },
+  {
+    "id": "special_christmas_nutcracker",
+    "title": "Tchaikovsky · Dance of the Sugar Plum Fairy",
+    "credit": "Jason M. C., Han",
+    "license": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/?curid=94006102",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/9f/The_Nutcracker_%28Dance_of_Sugar_Plum_Fairy%29%2C_Piano_performer_JMC%2C_Han.ogg/The_Nutcracker_%28Dance_of_Sugar_Plum_Fairy%29%2C_Piano_performer_JMC%2C_Han.ogg.mp3",
+    "sha256": "a47ece1637bc1310f5f357ac880e1871b37e1c8072e09f67747e5d25e1deb759"
+  },
+  {
+    "id": "monet",
+    "title": "The Beach at Sainte-Adresse, 1867",
+    "credit": "Claude Monet / Art Institute of Chicago",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/?curid=80546371",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Claude_Monet_-_The_Beach_at_Sainte-Adresse_-_1933.439_-_Art_Institute_of_Chicago.jpg",
+    "sha256": "4332e869cd776e4fcab51adb2efc7d7f84db01fa1b76d9382237113222379e42"
+  },
+  {
+    "id": "spring_day_arabesque",
+    "title": "Debussy · Arabesque No. 1",
+    "credit": "Patrizia Prati",
+    "license": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/?curid=49096199",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/0/0f/Claude_Debussy_-_Premi%C3%A8re_Arabesque_-_Patrizia_Prati.ogg/Claude_Debussy_-_Premi%C3%A8re_Arabesque_-_Patrizia_Prati.ogg.mp3",
+    "sha256": "47970b61d6210f2f65e39559fd61765be055a1c6fb6d9e062602b88c053e4661"
+  }
+]

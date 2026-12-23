@@ -2,8 +2,7 @@ import AppKit
 import Combine
 
 struct MusicTiming {
-    var fade = 3.0
-    var silence = 1.5
+    var fade = 4.0
     var debounce = 0.6
     var pause = 0.24
 }
@@ -22,13 +21,14 @@ final class AudioPlaybackEngine: ObservableObject {
     private var specialDayOverride: SpecialDay?
     private var previewPending = false
     private var loaded, requested: MusicRequest?
-    private var voice: PlaybackVoice?
+    private var voice, retiring: PlaybackVoice?
+    private var tail = 0.0
     private var gain = 0.0
     private var running = false
     private var started = false
 
     @Published private(set) var track: ClassicalTrack
-    @Published private(set) var origin: AudioOrigin = .sampler
+    @Published private(set) var origin: AudioOrigin = .empty
     @Published private(set) var enabled: Bool
     @Published private(set) var muted: Bool
     @Published private(set) var volume: Double
@@ -116,7 +116,9 @@ final class AudioPlaybackEngine: ObservableObject {
     }
 
     private func applyGain() {
-        voice?.volume = muted ? 0 : Float(gain*pow(volume,1.65))
+        let level = muted ? 0 : (pow(10,volume*2)-1)/99
+        voice?.volume = Float(gain*level)
+        retiring?.volume = Float(tail*level)
     }
 
     func openFolder() {
@@ -130,22 +132,39 @@ final class AudioPlaybackEngine: ObservableObject {
     // The deadline is independent of refresh rate. A cancelled transition leaves
     // the current gain in place so that its replacement can continue from there.
     private func ramp(to target:Double, seconds:Double) async throws {
-        let start = gain
+        let start = gain, oldTail = tail
+        let initialAngle = atan2(start,oldTail)
+        let magnitude = hypot(start,oldTail)
         let clock = ContinuousClock()
         let begin = clock.now
         while true {
             try Task.checkCancellation()
             let d = (clock.now - begin).components
             let elapsed = Double(d.seconds) + Double(d.attoseconds)*1e-18
-            let t = seconds <= 0 || start == target ? 1 : min(1,elapsed/seconds)
-            gain = start+(target-start)*t*t*(3-2*t)
+            let t = seconds <= 0 || (start == target && oldTail == 0) ? 1 : min(1,elapsed/seconds)
+            if target == 0 {
+                gain = start*cos(t * .pi/2)
+                tail = oldTail*cos(t * .pi/2)
+            } else {
+                let angle = initialAngle + (.pi/2-initialAngle)*t
+                let radius = magnitude + (1-magnitude)*sin(t * .pi/2)
+                gain = radius*sin(angle)
+                tail = radius*cos(angle)
+            }
             applyGain()
-            if t >= 1 { return }
+            if t >= 1 {
+                gain = target
+                tail = 0
+                applyGain()
+                retiring?.pause()
+                retiring = nil
+                return
+            }
             try await Task.sleep(for:.milliseconds(16))
         }
     }
 
-    private func update() {
+    func update() {
         guard started else { return }
         if !enabled || suspended {
             if requested != nil {
@@ -166,7 +185,9 @@ final class AudioPlaybackEngine: ObservableObject {
         let request = MusicRequest(track:choice,files:library.recordings(for:choice))
         guard enabled && !suspended else {
             track = choice
-            origin = request == loaded ? voice?.origin ?? .sampler : (request.files.isEmpty ? .sampler : .recording)
+            let folder = request.files.first?.url.deletingLastPathComponent().lastPathComponent
+            let available: AudioOrigin = folder == nil ? .empty : folder == "Collection" ? .collection : .recording
+            origin = request == loaded ? voice?.origin ?? .empty : available
             return
         }
         guard request != requested else { return }
@@ -177,17 +198,29 @@ final class AudioPlaybackEngine: ObservableObject {
             do {
                 message = nil
                 if request != loaded {
-                    let replacing = running
+                    if request.files.isEmpty {
+                        track = choice
+                        origin = .empty
+                        try await ramp(to:0,seconds:timing.fade)
+                        voice?.pause()
+                        voice = nil
+                        loaded = nil
+                        running = false
+                        return
+                    }
                     let prepare = Task.detached(priority:.userInitiated) { [factory] in try factory(request) }
                     try await withTaskCancellationHandler { [self] in
-                        if replacing {
-                            try await self.ramp(to:0,seconds:self.timing.fade)
-                            self.voice?.pause()
-                            self.running = false
-                            try await Task.sleep(for:.seconds(self.timing.silence))
-                        }
                         let next = try await prepare.value
                         try Task.checkCancellation()
+                        // Finish an interrupted blend before reusing its quieter deck.
+                        if self.retiring != nil { try await self.ramp(to:1,seconds:0.12) }
+                        next.volume = 0
+                        try next.play()
+                        if self.running && self.voice !== next {
+                            self.retiring = self.voice
+                            self.tail = self.gain
+                        }
+                        self.running = true
                         self.voice = next
                         self.loaded = request
                         self.gain = 0
@@ -195,8 +228,8 @@ final class AudioPlaybackEngine: ObservableObject {
                 }
                 try Task.checkCancellation()
                 track = choice
-                origin = voice?.origin ?? .sampler
-                if !request.files.isEmpty && origin != .recording { message = "录音无法解码，已使用内置钢琴" }
+                origin = voice?.origin ?? .empty
+
                 applyGain()
                 if !running { try voice?.play(); running = true }
                 try await ramp(to:1,seconds:timing.fade)
@@ -204,8 +237,10 @@ final class AudioPlaybackEngine: ObservableObject {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
-                message = "播放失败 · " + error.localizedDescription
-                requested = nil
+                track = choice
+                origin = .empty
+                message = "无法播放录音，请检查文件格式或重新导入"
+                do { try await ramp(to:0,seconds:timing.pause) } catch { return }
                 voice?.pause()
                 running = false
                 loaded = nil

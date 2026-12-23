@@ -10,10 +10,12 @@ final class SceneCompositor {
     private let queue: MTLCommandQueue
     private let background, animation: MTLRenderPipelineState
     private let noise: MTLTexture
+    private let paintings = NSCache<NSString, AnyObject>()
 
     private init() throws {
         guard let gpu = MTLCreateSystemDefaultDevice(), let commands = gpu.makeCommandQueue()
         else { throw RenderError.metal }
+        paintings.totalCostLimit = 160 * 1024 * 1024
         device = gpu
         queue = commands
         let source = try gpu.makeLibrary(source:sceneShaders,options:nil)
@@ -45,8 +47,17 @@ final class SceneCompositor {
     }
 
     func artwork(_ state:AtmosphereState,width:Int,height:Int) throws -> MTLTexture {
+        let renderer = SceneArtworkRenderer()
+        if let url = state.gallery?.image {
+            let stamp = try url.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate
+            let key = "\(url.path)-\(stamp?.timeIntervalSince1970 ?? 0)-\(width)x\(height)" as NSString
+            if let cached = paintings.object(forKey:key) as? MTLTexture { return cached }
+            let image = try renderer.shore(state,width:width,height:height,device:device)
+            paintings.setObject(image,forKey:key,cost:width*height*4)
+            return image
+        }
         let result = try target(width,height)
-        let plate = try SceneArtworkRenderer().shore(state,width:width,height:height,device:device)
+        let plate = try renderer.shore(state,width:width,height:height,device:device)
         try draw(state,texture:plate,into:result,base:true)
         return result
     }
@@ -68,13 +79,16 @@ final class SceneCompositor {
         let newYearFlag: Float = s.specialDay.kind == .newYear ? 1 : 0
         let anniversaryFlag: Float = s.specialDay.kind == .anniversary ? 1 : 0
         let accentFlag: Float = (s.specialDay.kind == .solsticeOrEquinox || s.specialDay.kind == .valentine) ? 1 : 0
+        let scene = s.gallery?.scene ?? .alpine
         let uniforms = [
             rgb(s.sky),rgb(s.middle),rgb(s.haze),rgb(s.ridge),
             Vec(Float(s.sun.x),Float(s.sun.y),Float(s.moon.x),Float(s.moon.y)),
             Vec(Float(s.night),Float(s.stars),Float(s.lamps),Float(s.gold)),
             Vec(Float(s.snow),Float(s.summer),Float(s.spring),Float(s.autumn)),
             Vec(Float(output.width)/Float(output.height),Float(time),Float(fade),1/Float(output.height)),
-            Vec(christmasFlag,newYearFlag,anniversaryFlag,accentFlag)
+            Vec(christmasFlag,newYearFlag,anniversaryFlag,accentFlag),
+            scene.geometry, scene.grade(s),
+            Vec(scene.mode == .imageBacked ? 1 : 0,scene == .nordic ? 1 : 0,scene == .european ? 1 : 0,0)
         ]
         encoder.setRenderPipelineState(base ? background : animation)
         encoder.setFragmentBytes(uniforms,length:MemoryLayout<Vec>.stride*uniforms.count,index:0)
@@ -93,6 +107,8 @@ final class SceneCompositor {
     }
 
     func snapshot(_ state:AtmosphereState,width:Int,height:Int,time:Double = 11) throws -> CGImage {
+        var state = state
+        if state.gallery == nil { state.gallery = GalleryManager.shared.resolve(state.season) }
         let art = try artwork(state,width:width,height:height)
         let image = try target(width,height,readable:true)
         try draw(state,texture:art,into:image,time:time)

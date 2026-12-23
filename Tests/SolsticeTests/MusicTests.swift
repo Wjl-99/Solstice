@@ -17,51 +17,15 @@ struct MusicTests {
         #expect(pick(4,10,23) == .nocturne)
         #expect(pick(10,5,22) == .nocturne)
         #expect(pick(7,8,23) == .clair)
-        #expect(pick(4,10,10) == .morning)
+        #expect(pick(4,10,10) == .arabesque)
         #expect(pick(7,8,12) == .traumerei)
         #expect(pick(10,5,14) == .traumerei)
     }
 
-    @Test func notation() {
-        for track in ClassicalTrack.allCases {
-            let score = PianoScore(track)
-            #expect(!score.pedal.isEmpty && !score.notes.isEmpty)
-            #expect(score.notes.allSatisfy {
-                (21...108).contains($0.key) && (1...127).contains($0.velocity) &&
-                $0.start >= 0 && $0.duration > 0 && $0.start+$0.duration <= score.length
-            }, "\(track)")
-            #expect(score.pedal.allSatisfy { $0.lowerBound >= 0 && $0.upperBound < score.length })
-            #expect(Set(score.notes.map(\.velocity)).count > 5)
-        }
-    }
-
-    @Test func samplerOffline() throws {
-        guard FileManager.default.isReadableFile(atPath:PianoRenderer.bank.path) else { return }
-        for track in ClassicalTrack.allCases {
-            let pcm = try PianoRenderer.sample(PianoScore(track))
-            let samples = UnsafeBufferPointer(start:pcm.floatChannelData![0],count:Int(pcm.frameLength))
-            let peak = samples.reduce(Float.zero) { max($0,abs($1)) }
-            #expect(peak > 0.01 && peak <= 0.6)
-            #expect(samples.allSatisfy { $0.isFinite })
-        }
-    }
-}
-
-extension MusicTests {
-    @Test func playbackGraphsOffline() throws {
-        let request = MusicRequest(track:.gymnopedie,files:[])
-        let piano = try AudioVoice(request,offline:true)
-        let peak = try piano.offlinePeak()
-        #expect(peak > 0.001 && peak < 1)
-        let soft = try AudioVoice(request,bank:URL(fileURLWithPath:"/nonexistent/solstice.dls"),offline:true)
-        #expect(soft.origin == .synthesis)
-        let softPeak = try soft.offlinePeak()
-        #expect(softPeak > 0.001 && softPeak < 1)
-    }
 }
 
 private final class SilentVoice: PlaybackVoice {
-    var origin: AudioOrigin = .sampler
+    var origin: AudioOrigin = .recording
     var volume: Float = 0
     var plays = 0
     var pauses = 0
@@ -91,8 +55,9 @@ extension MusicTests {
         let peak = try recording.offlinePeak()
         #expect(peak > 0.01)
         try FileManager.default.removeItem(at:wave)
-        let fallback = try AudioVoice(MusicRequest(track:song,files:library.recordings(for:song)),offline:true)
-        #expect(fallback.origin != .recording)
+        #expect(throws: SoundError.self) {
+            try AudioVoice(MusicRequest(track:song,files:library.recordings(for:song)),offline:true)
+        }
         try FileManager.default.removeItem(at:bad)
         #expect(library.recordings(for:song).isEmpty)
     }
@@ -112,8 +77,11 @@ extension MusicTests {
         defer { suite.removePersistentDomain(forName:id) }
         let voice = SilentVoice()
         let library = MusicLibrary(folder:FileManager.default.temporaryDirectory.appendingPathComponent(id))
+        try library.prepare()
+        defer { try? FileManager.default.removeItem(at:library.folder) }
+        for song in ClassicalTrack.allCases { try Data([1]).write(to:library.folder.appendingPathComponent(song.slug+".mp3")) }
         let control = AudioPlaybackEngine(defaults:suite,library:library,
-            timing:MusicTiming(fade:0.04,silence:0.04,debounce:0.075,pause:0.02),
+            timing:MusicTiming(fade:0.04,debounce:0.075,pause:0.02),
             clock:{date(2026,12,22,22)},factory:{ _ in voice })
         control.start(pinned:nil,suspended:false)
         #expect(control.volume == 0.35 && !control.enabled)
@@ -123,7 +91,7 @@ extension MusicTests {
         #expect(control.volume == 1)
         control.setVolume(0.46)
         control.setEnabled(true)
-        try await Task.sleep(for:.milliseconds(160))
+        for _ in 0..<100 where voice.volume == 0 { try await Task.sleep(for:.milliseconds(15)) }
         #expect(voice.plays == 1 && voice.volume > 0)
         control.toggleMute()
         #expect(voice.volume == 0 && control.volume == 0.46)
@@ -159,5 +127,59 @@ extension MusicTests {
         control.setSuspended(false)
         try await Task.sleep(for:.milliseconds(100))
         #expect(voice.plays == 4 && voice.volume == 0 && !control.enabled)
+    }
+}
+
+extension MusicTests {
+    @Test func importsAndCatalog() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let lib = MusicLibrary(folder:dir)
+        try lib.prepare()
+        let song = ClassicalTrack.gymnopedie
+        for ext in ["mp3","m4a","wav","flac","aiff"] {
+            try Data([1,2]).write(to:dir.appendingPathComponent(song.slug+"."+ext))
+        }
+        #expect(lib.recordings(for:song).count == 5)
+        let source = dir.appendingPathComponent("test.wav")
+        try makeWave(source)
+        try lib.importFile(source,for:song)
+        #expect(lib.recordings(for:song).first?.url.pathExtension == "wav")
+        #expect(RealAudioCatalog.items.contains { $0.id == song.slug && $0.credit.contains("Alciatore") })
+        let ids = Set(RealAudioCatalog.items.map(\.id))
+        #expect(ids.contains("monet"))
+        #expect(ClassicalTrack.allCases.filter { $0 != .odeToJoy }.allSatisfy { ids.contains($0.slug) })
+        #expect(RealAudioCatalog.items.allSatisfy { ["mp3","jpg"].contains($0.url.pathExtension) })
+    }
+
+    @MainActor @Test func silenceAndOverlap() async throws {
+        let id = UUID().uuidString
+        let suite = UserDefaults(suiteName:id)!
+        let lib = MusicLibrary(folder:FileManager.default.temporaryDirectory.appendingPathComponent(id))
+        defer { suite.removePersistentDomain(forName:id); try? FileManager.default.removeItem(at:lib.folder) }
+        try lib.prepare()
+        let winter = SilentVoice(), summer = SilentVoice()
+        let music = AudioPlaybackEngine(defaults:suite,library:lib,
+            timing:MusicTiming(fade:0.35,debounce:0.01,pause:0.01),
+            clock:{date(2026,12,22,22)},factory:{ $0.track == .gymnopedie ? winter : summer })
+        music.start(pinned:nil,suspended:false)
+        music.setVolume(1)
+        music.setEnabled(true)
+        try await Task.sleep(for:.milliseconds(80))
+        #expect(music.origin == .empty && winter.plays == 0 && summer.plays == 0)
+        for song in [ClassicalTrack.gymnopedie,.clair] {
+            try Data([1]).write(to:lib.folder.appendingPathComponent(song.slug+".mp3"))
+        }
+        music.update()
+        for _ in 0..<100 where winter.volume < 1 { try await Task.sleep(for:.milliseconds(20)) }
+        #expect(winter.volume == 1)
+        music.follow(date(2026,7,8,23))
+        for _ in 0..<100 where summer.volume < 0.35 { try await Task.sleep(for:.milliseconds(10)) }
+        #expect(winter.volume > 0 && summer.volume > 0)
+        #expect(abs(winter.volume*winter.volume+summer.volume*summer.volume-1) < 0.001)
+        try await Task.sleep(for:.milliseconds(410))
+        #expect(winter.pauses == 1 && winter.volume == 0 && summer.volume == 1)
+        #expect(MusicTiming().fade == 4)
+        music.setEnabled(false)
     }
 }

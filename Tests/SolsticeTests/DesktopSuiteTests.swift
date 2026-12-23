@@ -119,10 +119,10 @@ struct DesktopSuiteTests {
     // MARK: - 2. Special Day Music Priority
 
     @Test func specialDayMusicPriorityPreservesWinterGymnopedie() {
-        // Christmas Eve prioritizes Silent Night
+        // Christmas Eve prioritizes The Nutcracker
         let xmasNight = AtmosphereState(date(2026, 12, 24, 22))
         #expect(xmasNight.specialDay.kind == .christmas)
-        #expect(MusicSelectionEngine.track(for: xmasNight) == .silentNight)
+        #expect(MusicSelectionEngine.track(for: xmasNight) == .nutcracker)
 
         // New Year's Eve prioritizes Ode to Joy
         let newYearNight = AtmosphereState(date(2026, 12, 31, 23))

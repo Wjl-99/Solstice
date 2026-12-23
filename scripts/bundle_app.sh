@@ -24,6 +24,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 PLIST
 mkdir -p "$app/Contents/Resources"
 cp LICENSE "$app/Contents/Resources/LICENSE"
+cp Sources/Solstice/manifest.json "$app/Contents/Resources/manifest.json"
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
