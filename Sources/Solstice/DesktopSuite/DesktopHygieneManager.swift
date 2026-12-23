@@ -221,6 +221,11 @@ struct SystemFinderDesktopController: FinderDesktopControlling {
     }
 
     private func writeBoolPreference(key: String, domain: String, value: Bool?) throws {
+        // Sync both CFPreferences (in-memory cfprefsd) and `defaults` CLI for immediate consistency.
+        let cfValue: CFPropertyList? = value.map { $0 ? kCFBooleanTrue : kCFBooleanFalse }
+        CFPreferencesSetAppValue(key as CFString, cfValue, domain as CFString)
+        CFPreferencesAppSynchronize(domain as CFString)
+
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
         if let value {
@@ -233,6 +238,7 @@ struct SystemFinderDesktopController: FinderDesktopControlling {
         if value != nil && proc.terminationStatus != 0 {
             throw CocoaError(.fileWriteUnknown)
         }
+        CFPreferencesAppSynchronize(domain as CFString)
     }
 
     func readCreateDesktopPreference() -> Bool? {
@@ -286,6 +292,7 @@ final class DesktopHygieneManager: ObservableObject {
         }
     }
     @Published var statusMessage: String?
+    var onNativeDesktopVisibilityChanged: (() -> Void)?
 
     var isFullyCleanDesktop: Bool { desktopIconsHidden && desktopWidgetsHidden }
     var hasAnyHiddenNativeDesktopElement: Bool { desktopIconsHidden || desktopWidgetsHidden }
@@ -338,6 +345,7 @@ final class DesktopHygieneManager: ObservableObject {
     }
 
     func startMonitoring() {
+        syncFromSystem()
         refreshFiles()
         startDirectoryWatcher()
         if terminateObserver == nil {
@@ -346,11 +354,23 @@ final class DesktopHygieneManager: ObservableObject {
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
-                Task { @MainActor [weak self] in
+                // MUST run synchronously on main thread: scheduling a Swift Task here
+                // allows NSApp.terminate to call exit(0) before restoration ever executes.
+                MainActor.assumeIsolated {
                     self?.restoreSynchronouslyIfNeededOnQuit()
                 }
             }
         }
+    }
+
+    /// Re-reads actual Finder & WindowManager preferences so UI stays truthful even if
+    /// changed externally in System Settings or Terminal.
+    func syncFromSystem() {
+        guard !busy else { return }
+        let currentPref = finderController.readCreateDesktopPreference()
+        desktopIconsHidden = (currentPref == false)
+        let widgetPrefs = finderController.readHideWidgetsPreferences()
+        desktopWidgetsHidden = (widgetPrefs.standard == true)
     }
 
     func refreshFiles() {
@@ -383,6 +403,7 @@ final class DesktopHygieneManager: ObservableObject {
                 defaults.set(encoded, forKey: Self.priorStateKey)
             }
             defaults.set(true, forKey: Self.hiddenBySolsticeKey)
+            defaults.synchronize()
             applyFinderToggle(target: false)
         } else {
             let priorEncoded = defaults.string(forKey: Self.priorStateKey)
@@ -394,6 +415,7 @@ final class DesktopHygieneManager: ObservableObject {
             }
             defaults.set(false, forKey: Self.hiddenBySolsticeKey)
             defaults.removeObject(forKey: Self.priorStateKey)
+            defaults.synchronize()
             applyFinderToggle(target: restoreValue)
         }
     }
@@ -414,6 +436,7 @@ final class DesktopHygieneManager: ObservableObject {
                 defaults.set(Self.encodeTriState(prior.stageManager), forKey: Self.priorStageWidgetsKey)
             }
             defaults.set(true, forKey: Self.widgetsHiddenBySolsticeKey)
+            defaults.synchronize()
             applyWidgetsToggle(standard: true, stageManager: true, hiding: true)
         } else {
             let stdPrior = Self.decodeTriState(defaults.string(forKey: Self.priorStandardWidgetsKey))
@@ -423,6 +446,7 @@ final class DesktopHygieneManager: ObservableObject {
             defaults.set(false, forKey: Self.widgetsHiddenBySolsticeKey)
             defaults.removeObject(forKey: Self.priorStandardWidgetsKey)
             defaults.removeObject(forKey: Self.priorStageWidgetsKey)
+            defaults.synchronize()
             applyWidgetsToggle(standard: restoreStd ?? false, stageManager: restoreStage ?? false, hiding: false)
         }
     }
@@ -448,6 +472,7 @@ final class DesktopHygieneManager: ObservableObject {
             }
             defaults.set(true, forKey: Self.hiddenBySolsticeKey)
             defaults.set(true, forKey: Self.widgetsHiddenBySolsticeKey)
+            defaults.synchronize()
             targetIcons = false
             targetStdWidgets = true
             targetStageWidgets = true
@@ -463,18 +488,23 @@ final class DesktopHygieneManager: ObservableObject {
             defaults.removeObject(forKey: Self.priorStateKey)
             defaults.removeObject(forKey: Self.priorStandardWidgetsKey)
             defaults.removeObject(forKey: Self.priorStageWidgetsKey)
+            defaults.synchronize()
         }
 
         let needsIconsUpdate = (desktopIconsHidden != enable)
         let needsWidgetsUpdate = (desktopWidgetsHidden != enable)
         let controller = finderController
         Task.detached(priority: .userInitiated) {
+            var iconsUpdated = !needsIconsUpdate
+            var widgetsUpdated = !needsWidgetsUpdate
             do {
                 if needsIconsUpdate {
                     try controller.applyCreateDesktopPreference(targetIcons)
+                    iconsUpdated = true
                 }
                 if needsWidgetsUpdate {
                     try controller.applyHideWidgetsPreferences(standard: targetStdWidgets, stageManager: targetStageWidgets)
+                    widgetsUpdated = true
                 }
                 await MainActor.run { [weak self] in
                     guard let self else { return }
@@ -484,12 +514,16 @@ final class DesktopHygieneManager: ObservableObject {
                     self.statusMessage = enable
                         ? "已完全隐藏系统原生桌面图标与原生小组件（未改动任何文件，随时可一键恢复）"
                         : "已恢复系统原生桌面图标与原生小组件显示"
+                    self.onNativeDesktopVisibilityChanged?()
                 }
             } catch {
                 await MainActor.run { [weak self] in
                     guard let self else { return }
+                    if iconsUpdated { self.desktopIconsHidden = enable }
+                    if widgetsUpdated { self.desktopWidgetsHidden = enable }
                     self.busy = false
                     self.statusMessage = "切换净空桌面失败：\(error.localizedDescription)"
+                    self.syncFromSystem()
                 }
             }
         }
@@ -507,6 +541,7 @@ final class DesktopHygieneManager: ObservableObject {
                     self.statusMessage = hiding
                         ? "已隐藏系统原生桌面小组件（可随时一键恢复）"
                         : "已恢复系统原生桌面小组件显示"
+                    self.onNativeDesktopVisibilityChanged?()
                 }
             } catch {
                 await MainActor.run { [weak self] in
@@ -554,22 +589,33 @@ final class DesktopHygieneManager: ObservableObject {
         }
     }
 
-    private func restoreSynchronouslyIfNeededOnQuit() {
+    func restoreSynchronouslyIfNeededOnQuit() {
         guard restoreOnQuit else { return }
-        if defaults.bool(forKey: Self.hiddenBySolsticeKey) {
+
+        let shouldRestoreIcons = defaults.bool(forKey: Self.hiddenBySolsticeKey)
+        if shouldRestoreIcons {
             let priorEncoded = defaults.string(forKey: Self.priorStateKey)
             let restoreValue: Bool? = (priorEncoded == "unset") ? nil : (priorEncoded == "false" ? false : true)
             defaults.set(false, forKey: Self.hiddenBySolsticeKey)
             defaults.removeObject(forKey: Self.priorStateKey)
+            defaults.synchronize()
             try? finderController.applyCreateDesktopPreference(restoreValue)
+            desktopIconsHidden = (restoreValue == false)
         }
-        if defaults.bool(forKey: Self.widgetsHiddenBySolsticeKey) {
+
+        let shouldRestoreWidgets = defaults.bool(forKey: Self.widgetsHiddenBySolsticeKey)
+        if shouldRestoreWidgets {
             let stdPrior = Self.decodeTriState(defaults.string(forKey: Self.priorStandardWidgetsKey))
             let stagePrior = Self.decodeTriState(defaults.string(forKey: Self.priorStageWidgetsKey))
+            // Explicitly restore to false when prior state was unset (macOS default shows desktop widgets).
+            let restoreStd = stdPrior ?? false
+            let restoreStage = stagePrior ?? false
             defaults.set(false, forKey: Self.widgetsHiddenBySolsticeKey)
             defaults.removeObject(forKey: Self.priorStandardWidgetsKey)
             defaults.removeObject(forKey: Self.priorStageWidgetsKey)
-            try? finderController.applyHideWidgetsPreferences(standard: stdPrior, stageManager: stagePrior)
+            defaults.synchronize()
+            try? finderController.applyHideWidgetsPreferences(standard: restoreStd, stageManager: restoreStage)
+            desktopWidgetsHidden = restoreStd
         }
     }
 

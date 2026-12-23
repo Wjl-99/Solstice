@@ -76,6 +76,7 @@ final class AutoUpdateScheduler: ObservableObject {
 
     func start() {
         guard events.isEmpty else { return }
+        LoginItemManager.syncIfNeeded()
         let power = PowerMonitor()
         monitor = power
         paused = power.state.paused
@@ -83,7 +84,13 @@ final class AutoUpdateScheduler: ObservableObject {
         let initialState = atmosphereState(for: initialDate)
         music.start(pinned:pinned,suspended:power.state.audioPaused)
         music.follow(pinned, specialDay: initialState.specialDay)
-        widgets.start(initialDate: initialDate, initialState: initialState)
+        widgets.atmosphereProvider = { [weak self] date in
+            self?.atmosphereState(for: date) ?? AtmosphereState(date)
+        }
+        widgets.start(initialDate: initialDate, initialState: initialState, isPinned: pinned != nil)
+        hygiene.onNativeDesktopVisibilityChanged = { [weak self] in
+            self?.widgets.repositionAllWindows()
+        }
         calendar.onEventsUpdated = { [weak self] in
             self?.checkAndUpdateIfNeeded()
         }
@@ -149,7 +156,7 @@ final class AutoUpdateScheduler: ObservableObject {
         let activeDate = pinned ?? date
         let activeState = atmosphereState(for: activeDate)
         music.follow(pinned, specialDay: activeState.specialDay)
-        widgets.updateAtmosphere(date: activeDate, state: activeState)
+        widgets.updateAtmosphere(date: activeDate, state: activeState, isPinned: pinned != nil)
         if live {
             engine?.present(
                 date: pinned,
@@ -188,5 +195,12 @@ final class AutoUpdateScheduler: ObservableObject {
                 checkAndUpdateIfNeeded(now:next,force:refresh)
             }
         }
+    }
+
+    /// Synchronously tears down overlay windows and restores native desktop icons/widgets before exit.
+    func prepareForTermination() {
+        engine?.stop()
+        widgets.stopAll()
+        hygiene.restoreSynchronouslyIfNeededOnQuit()
     }
 }

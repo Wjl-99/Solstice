@@ -282,6 +282,13 @@ struct DesktopSuiteTests {
         #expect(coords?.longitude == 8.5417)
         #expect(OpenMeteoParser.parseCoordinateInput("999, 10") == nil)
         #expect(OpenMeteoParser.parseCoordinateInput("Zurich") == nil)
+
+        // Geocoding URL builder handles CJK and English city names cleanly
+        let zhURL = OpenMeteoParser.geocodingURL(for: "成都")
+        #expect(zhURL?.absoluteString.contains("language=zh") == true)
+        let enURL = OpenMeteoParser.geocodingURL(for: "Zurich")
+        #expect(enURL?.absoluteString.contains("language=en") == true)
+        #expect(OpenMeteoParser.geocodingURL(for: "   ") == nil)
     }
 
     // MARK: - 5. Read-Only Desktop Indexer & Reversible Clean Desktop Mode
@@ -371,6 +378,92 @@ struct DesktopSuiteTests {
         #expect(mockFinder.storedPreference == nil)
         #expect(mockFinder.storedStandardHideWidgets == false)
         #expect(mockFinder.storedStageHideWidgets == false)
+
+        // Synchronous quit restoration restores BOTH icons and widgets immediately without needing async runloop turns
+        manager.restoreOnQuit = true
+        manager.setFullCleanDesktop(true)
+        for _ in 0..<40 where manager.busy {
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        #expect(manager.isFullyCleanDesktop)
+        let countBeforeQuit = mockFinder.applyHistory.count
+        manager.restoreSynchronouslyIfNeededOnQuit()
+        #expect(!manager.desktopIconsHidden)
+        #expect(!manager.desktopWidgetsHidden)
+        #expect(mockFinder.storedPreference == nil)
+        #expect(mockFinder.storedStandardHideWidgets == false)
+        #expect(mockFinder.storedStageHideWidgets == false)
+        #expect(mockFinder.applyHistory.count == countBeforeQuit + 1)
+
+        // Idempotent second quit restoration call does not double-trigger Finder restarts
+        manager.restoreSynchronouslyIfNeededOnQuit()
+        #expect(mockFinder.applyHistory.count == countBeforeQuit + 1)
+
+        // When restoreOnQuit is disabled, quitting leaves desktop state untouched
+        manager.restoreOnQuit = false
+        manager.setFullCleanDesktop(true)
+        for _ in 0..<40 where manager.busy {
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        manager.restoreSynchronouslyIfNeededOnQuit()
+        #expect(mockFinder.storedPreference == false)
+        #expect(mockFinder.storedStandardHideWidgets == true)
+    }
+
+    // MARK: - 5b. LaunchAgent Auto-Start & Moved-Bundle Self-Healing
+
+    @Test func launchAgentStoreInstallsSelfHealsAndRemoves() throws {
+        let fm = FileManager.default
+        let tempDir = fm.temporaryDirectory.appendingPathComponent("solstice-launchagent-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: tempDir) }
+
+        let store = LaunchAgentStore(directory: tempDir)
+        let initialApp = URL(fileURLWithPath: "/Users/example/Documents/wallpaper/Solstice.app")
+        let movedApp = URL(fileURLWithPath: "/Users/example/Desktop/wallpaper/Solstice.app")
+
+        #expect(!store.isInstalled)
+        try store.install(bundleURL: initialApp)
+        #expect(store.isInstalled)
+        #expect(store.configuredBundlePath() == initialApp.path)
+
+        // Unchanged path does not rewrite
+        #expect(try store.syncPathIfInstalled(bundleURL: initialApp) == false)
+
+        // Moving Solstice.app triggers automatic LaunchAgent path update
+        #expect(try store.syncPathIfInstalled(bundleURL: movedApp) == true)
+        #expect(store.configuredBundlePath() == movedApp.path)
+
+        // Removing cleans up the LaunchAgent plist
+        try store.remove()
+        #expect(!store.isInstalled)
+        #expect(store.configuredBundlePath() == nil)
+    }
+
+    // MARK: - 5c. Audio Preview Clearing Restores Live Special Day
+
+    @MainActor @Test func audioPreviewClearingDoesNotStickOnSimulatedSpecialDay() async throws {
+        let suiteId = "solstice.audio.preview.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteId)!
+        defer { defaults.removePersistentDomain(forName: suiteId) }
+
+        let lib = MusicLibrary(folder: FileManager.default.temporaryDirectory.appendingPathComponent(suiteId))
+        let engine = AudioPlaybackEngine(
+            defaults: defaults,
+            library: lib,
+            timing: MusicTiming(fade: 0.02, debounce: 0.02, pause: 0.01),
+            clock: { date(2026, 12, 22, 22) }
+        )
+        engine.start(pinned: nil, suspended: false)
+        #expect(engine.track == .gymnopedie)
+
+        // Simulate Christmas in preview
+        engine.preview(date(2026, 12, 22, 22), specialDay: SpecialDayEngine.simulated(.christmas))
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(engine.track == .nutcracker)
+
+        // Closing preview cleanly reverts to ordinary winter night Gymnopédie
+        engine.preview(nil)
+        #expect(engine.track == .gymnopedie)
     }
 
     // MARK: - 6. Special Day Visual Rendering & Adaptive Contrast

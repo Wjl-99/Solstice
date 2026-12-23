@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 private func choose(_ types:[UTType], multiple:Bool = false, receive:@escaping ([URL])->Void) {
+    NSApp.activate(ignoringOtherApps: true)
     let panel = NSOpenPanel()
     panel.allowedContentTypes = types
     panel.canChooseDirectories = false

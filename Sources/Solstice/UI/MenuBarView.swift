@@ -107,7 +107,10 @@ struct MenuBarView: View {
                     Button("自定义配乐文件夹…", action: model.music.openFolder)
                 }
                 Spacer()
-                Button("退出") { NSApp.terminate(nil) }
+                Button("退出") {
+                    model.prepareForTermination()
+                    NSApp.terminate(nil)
+                }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
             }
@@ -120,6 +123,7 @@ struct MenuBarView: View {
             visible = true
             clock = Date()
             login = LoginItemManager.enabled
+            hygiene.syncFromSystem()
             model.checkAndUpdateIfNeeded()
         }
         .onChange(of: expanded ? selected : nil) { nextDate in
@@ -237,6 +241,10 @@ struct MenuBarView: View {
             if !LoginItemManager.bundled {
                 Text("打包为 .app 后可启用开机启动")
                     .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if login && LoginItemManager.isInProtectedFolder {
+                Text("建议将 Solstice.app 移至「应用程序」文件夹，避免移动目录后失效")
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
             }
 

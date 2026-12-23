@@ -59,7 +59,17 @@ enum Entry {
     }
 }
 
+@MainActor
+final class SolsticeAppDelegate: NSObject, NSApplicationDelegate {
+    weak var scheduler: AutoUpdateScheduler?
+
+    func applicationWillTerminate(_ notification: Notification) {
+        scheduler?.prepareForTermination()
+    }
+}
+
 struct SolsticeApp: App {
+    @NSApplicationDelegateAdaptor(SolsticeAppDelegate.self) private var appDelegate
     @StateObject private var scheduler: AutoUpdateScheduler
     init() {
         NSApplication.shared.setActivationPolicy(.accessory)
@@ -75,7 +85,12 @@ struct SolsticeApp: App {
         let model = AutoUpdateScheduler(apply: wallpaperManager.apply)
         weakScheduler = model
         _scheduler = StateObject(wrappedValue: model)
-        DispatchQueue.main.async { model.start() }
+        DispatchQueue.main.async {
+            if let delegate = NSApp.delegate as? SolsticeAppDelegate {
+                delegate.scheduler = model
+            }
+            model.start()
+        }
     }
     var body: some Scene {
         MenuBarExtra("Solstice",systemImage:"sun.horizon") {

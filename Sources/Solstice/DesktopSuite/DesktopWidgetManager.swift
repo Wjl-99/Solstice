@@ -392,6 +392,20 @@ enum OpenMeteoParser {
         return (lat, lon)
     }
 
+    static func geocodingURL(for query: String) -> URL? {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let containsCJK = trimmed.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
+        var components = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")
+        components?.queryItems = [
+            URLQueryItem(name: "name", value: trimmed),
+            URLQueryItem(name: "count", value: "1"),
+            URLQueryItem(name: "language", value: containsCJK ? "zh" : "en"),
+            URLQueryItem(name: "format", value: "json")
+        ]
+        return components?.url
+    }
+
     static func describe(weatherCode: Int, isDay: Bool) -> (condition: String, symbol: String) {
         switch weatherCode {
         case 0:
@@ -428,6 +442,7 @@ final class WeatherService: ObservableObject {
     @Published private(set) var isOffline: Bool = false
 
     private let defaults: UserDefaults
+    private let session: URLSession
     private var timer: AnyCancellable?
     private var activeTask: Task<Void, Never>?
 
@@ -437,11 +452,19 @@ final class WeatherService: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.timeoutIntervalForRequest = 8
+        sessionConfig.timeoutIntervalForResource = 10
+        self.session = URLSession(configuration: sessionConfig)
         self.query = defaults.string(forKey: Self.queryKey) ?? Self.defaultLocation.0
         if let cached = defaults.data(forKey: Self.cacheKey),
            let decoded = try? JSONDecoder().decode(WeatherSnapshot.self, from: cached) {
             self.snapshot = decoded
         }
+    }
+
+    deinit {
+        session.invalidateAndCancel()
     }
 
     func start() {
@@ -464,24 +487,20 @@ final class WeatherService: ObservableObject {
         let targetQuery = rawQuery.isEmpty ? Self.defaultLocation.0 : rawQuery
         loading = true
 
+        let session = self.session
         activeTask = Task { [weak self] in
             defer {
                 Task { @MainActor [weak self] in
                     self?.loading = false
                 }
             }
-            let sessionConfig = URLSessionConfiguration.ephemeral
-            sessionConfig.timeoutIntervalForRequest = 8
-            sessionConfig.timeoutIntervalForResource = 10
-            let session = URLSession(configuration: sessionConfig)
 
             let resolved: (name: String, lat: Double, lon: Double)
             if let coords = OpenMeteoParser.parseCoordinateInput(targetQuery) {
                 resolved = (String(format: "%.2f, %.2f", coords.latitude, coords.longitude), coords.latitude, coords.longitude)
             } else if targetQuery.lowercased() == Self.defaultLocation.0.lowercased() {
                 resolved = Self.defaultLocation
-            } else if let encoded = targetQuery.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-                      let geoURL = URL(string: "https://geocoding-api.open-meteo.com/v1/search?name=\(encoded)&count=1&language=en&format=json"),
+            } else if let geoURL = OpenMeteoParser.geocodingURL(for: targetQuery),
                       let (geoData, _) = try? await session.data(from: geoURL),
                       let geo = OpenMeteoParser.parseGeocoding(data: geoData) {
                 resolved = (geo.name, geo.latitude, geo.longitude)
@@ -564,7 +583,9 @@ final class DesktopWidgetManager: ObservableObject {
     private var screenObserver: AnyCancellable?
     private var clockTimer: AnyCancellable?
     private var started = false
+    private var isPinned = false
     private var dragOrigins: [DesktopWidgetKind: CGPoint] = [:]
+    var atmosphereProvider: ((Date) -> AtmosphereState)?
 
     private static let enabledKey = "solstice.widgets.enabled"
     private static let layoutLockedKey = "solstice.widgets.layoutLocked"
@@ -597,9 +618,10 @@ final class DesktopWidgetManager: ObservableObject {
         self.interactionFXEnabled = defaults.object(forKey: Self.fxEnabledKey) as? Bool ?? true
     }
 
-    func start(initialDate: Date, initialState: AtmosphereState) {
+    func start(initialDate: Date, initialState: AtmosphereState, isPinned: Bool = false) {
         guard !started else { return }
         started = true
+        self.isPinned = isPinned
         currentDate = initialDate
         atmosphere = initialState
 
@@ -619,14 +641,17 @@ final class DesktopWidgetManager: ObservableObject {
         clockTimer = Timer.publish(every: 15, tolerance: 3, on: .main, in: .common)
             .autoconnect()
             .sink { [weak self] _ in
-                guard let self else { return }
-                self.currentDate = Date()
+                guard let self, !self.isPinned else { return }
+                let now = Date()
+                self.currentDate = now
+                self.atmosphere = self.atmosphereProvider?(now) ?? AtmosphereState(now)
             }
 
         syncWindows()
     }
 
-    func updateAtmosphere(date: Date, state: AtmosphereState) {
+    func updateAtmosphere(date: Date, state: AtmosphereState, isPinned: Bool = false) {
+        self.isPinned = isPinned
         currentDate = date
         atmosphere = state
     }
@@ -782,7 +807,7 @@ final class DesktopWidgetManager: ObservableObject {
         window.setFrame(nextFrame, display: true, animate: animated)
     }
 
-    private func repositionAllWindows() {
+    func repositionAllWindows() {
         for kind in windows.keys {
             updateWindowFrame(for: kind, animated: false)
         }

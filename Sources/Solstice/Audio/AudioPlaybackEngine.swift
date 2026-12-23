@@ -18,7 +18,8 @@ final class AudioPlaybackEngine: ObservableObject {
     private var timer: AnyCancellable?
     private var previewTask, transition: Task<Void,Never>?
     private var pinned, preview: Date?
-    private var specialDayOverride: SpecialDay?
+    private var liveSpecialDay: SpecialDay?
+    private var previewSpecialDay: SpecialDay?
     private var previewPending = false
     private var loaded, requested: MusicRequest?
     private var voice, retiring: PlaybackVoice?
@@ -59,7 +60,7 @@ final class AudioPlaybackEngine: ObservableObject {
 
     func follow(_ pinned:Date?, specialDay: SpecialDay? = nil) {
         self.pinned = pinned
-        self.specialDayOverride = specialDay
+        self.liveSpecialDay = specialDay
         update()
     }
 
@@ -73,9 +74,7 @@ final class AudioPlaybackEngine: ObservableObject {
     func preview(_ date:Date?, specialDay: SpecialDay? = nil) {
         previewTask?.cancel()
         preview = date
-        if date != nil {
-            specialDayOverride = specialDay
-        }
+        previewSpecialDay = date != nil ? specialDay : nil
         previewPending = date != nil
         guard previewPending else { update(); return }
         previewTask = Task { [weak self, timing] in
@@ -179,8 +178,9 @@ final class AudioPlaybackEngine: ObservableObject {
             }
         }
         guard !previewPending else { return }
+        let activeSpecial = preview != nil ? previewSpecialDay : liveSpecialDay
         let choice = MusicSelectionEngine.track(
-            for: AtmosphereState(preview ?? pinned ?? clock(), specialDay: specialDayOverride)
+            for: AtmosphereState(preview ?? pinned ?? clock(), specialDay: activeSpecial)
         )
         let request = MusicRequest(track:choice,files:library.recordings(for:choice))
         guard enabled && !suspended else {
