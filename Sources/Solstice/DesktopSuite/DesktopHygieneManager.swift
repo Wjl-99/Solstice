@@ -250,8 +250,7 @@ struct SystemFinderDesktopController: FinderDesktopControlling {
         let killProc = Process()
         killProc.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
         killProc.arguments = ["Finder"]
-        try? killProc.run()
-        killProc.waitUntilExit()
+        if (try? killProc.run()) != nil { killProc.waitUntilExit() }
     }
 
     func readHideWidgetsPreferences() -> (standard: Bool?, stageManager: Bool?) {
@@ -270,8 +269,7 @@ struct SystemFinderDesktopController: FinderDesktopControlling {
         let killProc = Process()
         killProc.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
         killProc.arguments = ["NotificationCenter"]
-        try? killProc.run()
-        killProc.waitUntilExit()
+        if (try? killProc.run()) != nil { killProc.waitUntilExit() }
     }
 }
 
@@ -300,10 +298,10 @@ final class DesktopHygieneManager: ObservableObject {
     private let defaults: UserDefaults
     private let finderController: FinderDesktopControlling
     private let indexer: DesktopDirectoryIndexer
-    private var directoryFD: Int32 = -1
+    private(set) var shelfOpen = false
+    private var scanGeneration = 0
     private var directorySource: DispatchSourceFileSystemObject?
     private var refreshDebounce: Task<Void, Never>?
-    private var terminateObserver: NSObjectProtocol?
 
     private static let priorStateKey = "solstice.desktopHygiene.priorCreateDesktop"
     private static let hiddenBySolsticeKey = "solstice.desktopHygiene.hiddenBySolstice"
@@ -330,9 +328,6 @@ final class DesktopHygieneManager: ObservableObject {
     }
 
     deinit {
-        if let terminateObserver {
-            NotificationCenter.default.removeObserver(terminateObserver)
-        }
         directorySource?.cancel()
     }
 
@@ -344,22 +339,21 @@ final class DesktopHygieneManager: ObservableObject {
         defaults.bool(forKey: Self.hiddenBySolsticeKey)
     }
 
-    func startMonitoring() {
-        syncFromSystem()
-        refreshFiles()
-        startDirectoryWatcher()
-        if terminateObserver == nil {
-            terminateObserver = NotificationCenter.default.addObserver(
-                forName: NSApplication.willTerminateNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
-                // MUST run synchronously on main thread: scheduling a Swift Task here
-                // allows NSApp.terminate to call exit(0) before restoration ever executes.
-                MainActor.assumeIsolated {
-                    self?.restoreSynchronouslyIfNeededOnQuit()
-                }
-            }
+    /// Opening ~/Desktop can trigger a privacy prompt at login. Only touch it
+    /// when the user opens the shelf. Drop stale results after close/reopen.
+    func setShelfOpen(_ open: Bool) {
+        guard open != shelfOpen else { return }
+        shelfOpen = open
+        if open {
+            startDirectoryWatcher()
+            refreshFiles()
+        } else {
+            scanGeneration &+= 1
+            refreshDebounce?.cancel()
+            refreshDebounce = nil
+            directorySource?.cancel()
+            directorySource = nil
+            items = []
         }
     }
 
@@ -374,12 +368,14 @@ final class DesktopHygieneManager: ObservableObject {
     }
 
     func refreshFiles() {
+        guard shelfOpen else { return }
+        scanGeneration &+= 1
+        let generation = scanGeneration
         let indexer = self.indexer
-        Task.detached(priority: .utility) {
-            let scanned = indexer.scan()
-            await MainActor.run { [weak self] in
-                self?.items = scanned
-            }
+        Task { [weak self] in
+            let scanned = await Task.detached(priority: .utility) { indexer.scan() }.value
+            guard let self, generation == scanGeneration else { return }
+            items = scanned
         }
     }
 
@@ -495,16 +491,12 @@ final class DesktopHygieneManager: ObservableObject {
         let needsWidgetsUpdate = (desktopWidgetsHidden != enable)
         let controller = finderController
         Task.detached(priority: .userInitiated) {
-            var iconsUpdated = !needsIconsUpdate
-            var widgetsUpdated = !needsWidgetsUpdate
             do {
                 if needsIconsUpdate {
                     try controller.applyCreateDesktopPreference(targetIcons)
-                    iconsUpdated = true
                 }
                 if needsWidgetsUpdate {
                     try controller.applyHideWidgetsPreferences(standard: targetStdWidgets, stageManager: targetStageWidgets)
-                    widgetsUpdated = true
                 }
                 await MainActor.run { [weak self] in
                     guard let self else { return }
@@ -519,8 +511,6 @@ final class DesktopHygieneManager: ObservableObject {
             } catch {
                 await MainActor.run { [weak self] in
                     guard let self else { return }
-                    if iconsUpdated { self.desktopIconsHidden = enable }
-                    if widgetsUpdated { self.desktopWidgetsHidden = enable }
                     self.busy = false
                     self.statusMessage = "切换净空桌面失败：\(error.localizedDescription)"
                     self.syncFromSystem()
@@ -596,11 +586,16 @@ final class DesktopHygieneManager: ObservableObject {
         if shouldRestoreIcons {
             let priorEncoded = defaults.string(forKey: Self.priorStateKey)
             let restoreValue: Bool? = (priorEncoded == "unset") ? nil : (priorEncoded == "false" ? false : true)
-            defaults.set(false, forKey: Self.hiddenBySolsticeKey)
-            defaults.removeObject(forKey: Self.priorStateKey)
-            defaults.synchronize()
-            try? finderController.applyCreateDesktopPreference(restoreValue)
-            desktopIconsHidden = (restoreValue == false)
+            do {
+                try finderController.applyCreateDesktopPreference(restoreValue)
+                desktopIconsHidden = (restoreValue == false)
+                defaults.set(false, forKey: Self.hiddenBySolsticeKey)
+                defaults.removeObject(forKey: Self.priorStateKey)
+                defaults.synchronize()
+            } catch {
+                // Keep the prior value and ownership for a later restoration attempt.
+                statusMessage = "恢复桌面图标失败 · " + error.localizedDescription
+            }
         }
 
         let shouldRestoreWidgets = defaults.bool(forKey: Self.widgetsHiddenBySolsticeKey)
@@ -610,12 +605,16 @@ final class DesktopHygieneManager: ObservableObject {
             // Explicitly restore to false when prior state was unset (macOS default shows desktop widgets).
             let restoreStd = stdPrior ?? false
             let restoreStage = stagePrior ?? false
-            defaults.set(false, forKey: Self.widgetsHiddenBySolsticeKey)
-            defaults.removeObject(forKey: Self.priorStandardWidgetsKey)
-            defaults.removeObject(forKey: Self.priorStageWidgetsKey)
-            defaults.synchronize()
-            try? finderController.applyHideWidgetsPreferences(standard: restoreStd, stageManager: restoreStage)
-            desktopWidgetsHidden = restoreStd
+            do {
+                try finderController.applyHideWidgetsPreferences(standard: restoreStd, stageManager: restoreStage)
+                desktopWidgetsHidden = restoreStd
+                defaults.set(false, forKey: Self.widgetsHiddenBySolsticeKey)
+                defaults.removeObject(forKey: Self.priorStandardWidgetsKey)
+                defaults.removeObject(forKey: Self.priorStageWidgetsKey)
+                defaults.synchronize()
+            } catch {
+                statusMessage = "恢复原生小组件失败 · " + error.localizedDescription
+            }
         }
     }
 
@@ -624,7 +623,6 @@ final class DesktopHygieneManager: ObservableObject {
         let path = indexer.directoryURL.path
         let fd = open(path, O_EVTONLY)
         guard fd >= 0 else { return }
-        directoryFD = fd
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: fd,
             eventMask: [.write, .delete, .rename, .attrib],
@@ -643,6 +641,7 @@ final class DesktopHygieneManager: ObservableObject {
     }
 
     private func scheduleDebouncedRefresh() {
+        guard shelfOpen else { return }
         refreshDebounce?.cancel()
         refreshDebounce = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(280))

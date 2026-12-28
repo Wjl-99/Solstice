@@ -24,9 +24,9 @@ struct GalleryControls: View {
     let model: AutoUpdateScheduler
     private let gallery = GalleryManager.shared
     @ObservedObject private var download = AudioDownloadManager.shared
-    @State private var scene = GalleryManager.shared.scene
-    @State private var note = ""
-    @State private var importing = false
+    @ViewState private var scene = GalleryManager.shared.scene
+    @ViewState private var note = ""
+    @ViewState private var importing = false
 
     var body: some View {
         VStack(alignment:.leading,spacing:4) {
@@ -82,8 +82,8 @@ struct GalleryControls: View {
 struct RecordingSlots: View {
     @ObservedObject var music: AudioPlaybackEngine
     @ObservedObject private var download = AudioDownloadManager.shared
-    @State private var note = ""
-    @State private var revision = 0
+    @ViewState private var note = ""
+    @ViewState private var revision = 0
 
     var body: some View {
         VStack(alignment:.leading,spacing:6) {

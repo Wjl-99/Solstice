@@ -566,6 +566,7 @@ final class DesktopWidgetManager: ObservableObject {
     @Published var shelfExpanded: Bool = false {
         didSet {
             guard oldValue != shelfExpanded else { return }
+            hygiene.setShelfOpen(shelfExpanded)
             updateWindowFrame(for: .desktopShelf, animated: true)
         }
     }
@@ -625,7 +626,6 @@ final class DesktopWidgetManager: ObservableObject {
         currentDate = initialDate
         atmosphere = initialState
 
-        hygiene.startMonitoring()
         if enabledWidgets.contains(.weather) {
             weather.start()
         }
@@ -635,7 +635,7 @@ final class DesktopWidgetManager: ObservableObject {
             .publisher(for: NSApplication.didChangeScreenParametersNotification)
             .debounce(for: .milliseconds(250), scheduler: RunLoop.main)
             .sink { [weak self] _ in
-                self?.repositionAllWindows()
+                self?.syncWindows()
             }
 
         clockTimer = Timer.publish(every: 15, tolerance: 3, on: .main, in: .common)
@@ -665,8 +665,8 @@ final class DesktopWidgetManager: ObservableObject {
             enabledWidgets.insert(kind)
             if kind == .weather { weather.start() }
             if kind == .calendar { calendar.refreshEventsIfAuthorized(for: currentDate) }
-            if kind == .desktopShelf { hygiene.refreshFiles() }
         } else {
+            if kind == .desktopShelf { shelfExpanded = false }
             enabledWidgets.remove(kind)
             if kind == .weather { weather.stop() }
         }
@@ -679,6 +679,7 @@ final class DesktopWidgetManager: ObservableObject {
 
     func stopAll() {
         started = false
+        shelfExpanded = false
         screenObserver = nil
         clockTimer = nil
         weather.stop()
@@ -753,6 +754,7 @@ final class DesktopWidgetManager: ObservableObject {
     }
 
     private func syncWindows() {
+        guard !NSScreen.screens.isEmpty else { return }
         for kind in DesktopWidgetKind.allCases {
             if enabledWidgets.contains(kind) {
                 if windows[kind] == nil {
@@ -787,6 +789,7 @@ final class DesktopWidgetManager: ObservableObject {
         window.backgroundColor = .clear
         window.hasShadow = false
         window.hidesOnDeactivate = false
+        window.isRestorable = false
         window.isReleasedWhenClosed = false
         window.ignoresMouseEvents = false
 

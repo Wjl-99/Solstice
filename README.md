@@ -2,7 +2,12 @@
 
 A native macOS menu bar wallpaper that follows the seasons and local time. Built with Swift and Metal.
 
-[下载 macOS 通用版 · Download](https://github.com/Wjl-99/Solstice/releases/latest) · [源码构建](#从源码构建) · [GPL-3.0-only](LICENSE)
+[直接下载 Solstice 2.3.1 通用包 (ZIP)](https://github.com/Wjl-99/Solstice/releases/download/v2.3.1/Solstice-2.3.1-macOS-universal.zip) · [Releases 发布页](https://github.com/Wjl-99/Solstice/releases/latest) · [源码构建](#从源码构建) · [GPL-3.0-only](LICENSE)
+
+> **升级前请先从菜单栏退出旧版。** 此命令下载通用包，校验 SHA-256 和应用签名，再安装到 `/Applications/Solstice.app`。
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/Wjl-99/Solstice/v2.3.1/scripts/install.sh | bash
+> ```
 
 ![Summer evening over the lake](docs/images/summer_golden_hour.jpg)
 
@@ -14,9 +19,17 @@ macOS 13+ 原生菜单栏动态壁纸。使用 SwiftUI、AppKit、CoreGraphics�
 | 秋日暮色 | 冬夜星空 |
 | ![Autumn](docs/images/autumn_dusk.jpg) | ![Winter](docs/images/winter_starry_night.jpg) |
 
-## Live Gallery · 2.3
+## 2.3.1 · 登录后安静启动
 
-[下载 Solstice 2.3](https://github.com/Wjl-99/Solstice/releases/tag/v2.3)。首次使用请在配乐页下载录音，在欧洲画廊下载莫奈原画。
+从「应用程序」打开 Solstice，在菜单栏的「氛围」页开启「开机自动启动」。登录后会出现太阳图标、动态壁纸和你启用的微件，控制面板等你点击图标时才展开。重复打开只保留一个实例。退出后本次登录期间不会自动重启。
+
+- 如果旧版指向桌面或下载目录，打开「应用程序」里的新版可更新已有的启动路径。没有启用过的登录项保持关闭。
+- 如有重复启动，请在「系统设置 → 通用 → 登录项与扩展」检查是否曾手动添加旧目录或备份里的 Solstice。移除对应旧副本的「登录时打开」记录，保留 Solstice 的后台运行许可。无需再把新版手动添加为第二个登录项。
+- 文件抽屉仅在展开时读取桌面目录，收起后停止监听。桌面图标与原生小组件是否在退出时恢复，仍由「桌面」页的开关决定。
+
+## Live Gallery
+
+首次使用请在配乐页下载录音，在欧洲画廊下载莫奈原画。
 
 | 北欧静海灯塔 | 欧洲古典画廊 |
 | --- | --- |
@@ -26,9 +39,7 @@ macOS 13+ 原生菜单栏动态壁纸。使用 SwiftUI、AppKit、CoreGraphics�
 
 可将 1 张或 4 张图拖到画廊栏，或点击「导入」。四张图按文件名自然排序，建议命名为 01 春、02 夏、03 秋、04 冬。图片居中裁切并保存在 `~/Library/Application Support/Solstice/Gallery/`，缺图时回退到阿尔卑斯静湖。更换画廊会直接更新桌面，在静态模式下会设置新的系统壁纸。
 
-## Solstice 2.2 · 桌面微件
-
-[下载 2.2 通用版](https://github.com/Wjl-99/Solstice/releases/tag/v2.2) · [版本说明](CHANGELOG.md)
+## 桌面微件
 
 在菜单栏打开「融入壁纸的桌面微件」，分别开启时钟与日期、天气、日历日程或桌面文件抽屉。选择「自由拖拽排版」调整位置，完成后选择「锁定布局」。需要重新开始时点击「重置微件排版」。四季边框效果可单独关闭。
 
@@ -38,9 +49,16 @@ macOS 13+ 原生菜单栏动态壁纸。使用 SwiftUI、AppKit、CoreGraphics�
 
 ## 安装
 
-在 [Releases](https://github.com/Wjl-99/Solstice/releases/latest) 下载文件名含 `macOS-universal` 的 ZIP，解压并将 Solstice.app 拖到“应用程序”。退出旧版，再打开新版，点击菜单栏日出图标即可调整设置。通用包包含 Apple Silicon 和 Intel 两个架构。应用使用临时签名，未经 Apple 公证，macOS 可能阻止直接打开。也可从下面的源码自行构建。
+[下载 2.3.1 通用包](https://github.com/Wjl-99/Solstice/releases/download/v2.3.1/Solstice-2.3.1-macOS-universal.zip) 和 [SHA256SUMS.txt](https://github.com/Wjl-99/Solstice/releases/download/v2.3.1/SHA256SUMS.txt)，在两个文件所在目录运行 `shasum -a 256 -c SHA256SUMS.txt`。退出旧版，解压，将 `Solstice.app` 移到「应用程序」再打开。需要 macOS 13 或更高版本及 Metal，支持 Apple Silicon 和 Intel。应用使用本地临时签名，未经过 Apple 公证。
 
-Download the universal ZIP from Releases, extract it and move Solstice.app to Applications. Open the sun icon in the menu bar. Requires macOS 13+ and Metal. The app is ad-hoc signed and not notarized. Build locally with the commands below if preferred.
+也可先查看[安装脚本](scripts/install.sh)，再执行本页开头的安装命令。脚本会检查版本、应用标识和签名。旧版正在运行时会提示先退出。脚本不会强制关闭程序、清除隔离属性或修改画廊和录音。已有源码和本地发布包时，可在项目根目录执行以下命令。
+
+```sh
+./scripts/install.sh --local dist --verify-only
+./scripts/install.sh --local dist
+```
+
+Quit the previous version from the menu bar. Verify the [universal ZIP](https://github.com/Wjl-99/Solstice/releases/download/v2.3.1/Solstice-2.3.1-macOS-universal.zip), move Solstice.app to Applications, and click the sun in the menu bar. Enable launch at login once inside the app. Requires macOS 13+ and Metal. The build is ad-hoc signed and has not been notarized.
 
 ## 从源码构建
 
@@ -53,7 +71,7 @@ swift test
 open ./Solstice.app
 ```
 
-开发时可在项目目录运行 `swift run Solstice`。脚本采用本地临时签名，未进行分发公证。建议将打包好的应用移到固定位置后再启用开机自动启动。如系统要求批准，请在系统设置的登录项中允许 Solstice。
+开发时可在项目目录运行 `swift run Solstice`。如已有实例在运行，先从菜单栏退出再测试新构建。命令行导出无需退出正在使用的壁纸。
 
 ## 使用
 

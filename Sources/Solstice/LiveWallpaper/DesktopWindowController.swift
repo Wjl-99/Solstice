@@ -17,6 +17,7 @@ final class DesktopWindowController {
         window.level = NSWindow.Level(Int(CGWindowLevelForKey(.desktopWindow)))
         window.ignoresMouseEvents = true
         window.collectionBehavior = [.canJoinAllSpaces,.stationary,.ignoresCycle]
+        window.isRestorable = false
         window.isReleasedWhenClosed = false
         window.hasShadow = false
         window.hidesOnDeactivate = false
@@ -24,6 +25,8 @@ final class DesktopWindowController {
     }
 
     func close() {
+        scene.ready = nil
+        scene.failure = nil
         scene.isPaused = true
         window.orderOut(nil)
         window.contentView = nil

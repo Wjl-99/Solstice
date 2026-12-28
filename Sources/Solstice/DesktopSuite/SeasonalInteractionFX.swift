@@ -11,10 +11,10 @@ struct SeasonalInteractionBorderModifier: ViewModifier {
     let isHovered: Bool
     let isPressed: Bool
 
-    @State private var interactionStart: Date = .distantPast
-    @State private var interactionEnd: Date = .distantPast
-    @State private var wasActive: Bool = false
-    @State private var coolingDown: Bool = false
+    @ViewState private var interactionStart: Date = .distantPast
+    @ViewState private var interactionEnd: Date = .distantPast
+    @ViewState private var wasActive: Bool = false
+    @ViewState private var coolingDown: Bool = false
 
     private var active: Bool { enabled && (isHovered || isPressed) }
     private var shouldAnimate: Bool { enabled && (active || coolingDown) }

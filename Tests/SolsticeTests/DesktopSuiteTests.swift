@@ -4,6 +4,7 @@ import Testing
 @testable import Solstice
 
 private final class MockFinderController: FinderDesktopControlling {
+    var failIcons = false
     var storedPreference: Bool?
     var applyHistory: [Bool?] = []
     var storedStandardHideWidgets: Bool?
@@ -20,6 +21,7 @@ private final class MockFinderController: FinderDesktopControlling {
     }
 
     func applyCreateDesktopPreference(_ value: Bool?) throws {
+        if failIcons { throw CocoaError(.fileWriteUnknown) }
         storedPreference = value
         applyHistory.append(value)
     }
@@ -410,6 +412,24 @@ struct DesktopSuiteTests {
         #expect(mockFinder.storedStandardHideWidgets == true)
     }
 
+    @MainActor @Test func failedRestorePreservesPriorStateForRetry() throws {
+        let suite = "solstice.restore." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "solstice.desktopHygiene.hiddenBySolstice")
+        defaults.set("unset", forKey: "solstice.desktopHygiene.priorCreateDesktop")
+        let finder = MockFinderController(initial: false)
+        let manager = DesktopHygieneManager(defaults: defaults, finderController: finder)
+        finder.failIcons = true
+        manager.restoreSynchronouslyIfNeededOnQuit()
+        #expect(manager.hiddenBySolstice)
+        #expect(manager.desktopIconsHidden)
+        finder.failIcons = false
+        manager.restoreSynchronouslyIfNeededOnQuit()
+        #expect(!manager.hiddenBySolstice)
+        #expect(finder.storedPreference == nil)
+    }
+
     // MARK: - 5b. LaunchAgent Auto-Start & Moved-Bundle Self-Healing
 
     @Test func launchAgentStoreInstallsSelfHealsAndRemoves() throws {
@@ -458,7 +478,11 @@ struct DesktopSuiteTests {
 
         // Simulate Christmas in preview
         engine.preview(date(2026, 12, 22, 22), specialDay: SpecialDayEngine.simulated(.christmas))
-        try await Task.sleep(for: .milliseconds(80))
+        // Other tests can be compiling a Metal pipeline while the debounce runs.
+        for _ in 0..<75 {
+            if engine.track == .nutcracker { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
         #expect(engine.track == .nutcracker)
 
         // Closing preview cleanly reverts to ordinary winter night Gymnopédie

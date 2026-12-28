@@ -33,6 +33,7 @@ struct LiveWallpaperTests {
             defer { controller.close() }
             let w = controller.window
             #expect(!w.isVisible)
+            #expect(!w.isRestorable)
             #expect(controller.scene.bounds.size == screen.frame.size)
             #expect(controller.scene.drawableSize.width > 0)
             w.alphaValue = 0

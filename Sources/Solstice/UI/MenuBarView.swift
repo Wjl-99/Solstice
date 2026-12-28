@@ -8,15 +8,15 @@ struct MenuBarView: View {
     @ObservedObject var weather: WeatherService
     @ObservedObject var calendar: CalendarAccessManager
 
-    @State private var tab: PanelTab = .ambient
-    @State private var login = LoginItemManager.enabled
-    @State private var expanded = false
-    @State private var playing: Demo?
-    @State private var day = 1.0
-    @State private var minute = 720.0
-    @State private var exporting = false
-    @State private var visible = false
-    @State private var clock = Date()
+    @ViewState private var tab: PanelTab = .ambient
+    @ViewState private var login = LoginItemManager.enabled
+    @ViewState private var expanded = false
+    @ViewState private var playing: Demo?
+    @ViewState private var day = 1.0
+    @ViewState private var minute = 720.0
+    @ViewState private var exporting = false
+    @ViewState private var visible = false
+    @ViewState private var clock = Date()
 
     private enum Demo { case hours, seasons }
 
@@ -108,7 +108,6 @@ struct MenuBarView: View {
                 }
                 Spacer()
                 Button("退出") {
-                    model.prepareForTermination()
                     NSApp.terminate(nil)
                 }
                     .buttonStyle(.plain)

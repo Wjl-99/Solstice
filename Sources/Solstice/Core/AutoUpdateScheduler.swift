@@ -76,7 +76,8 @@ final class AutoUpdateScheduler: ObservableObject {
 
     func start() {
         guard events.isEmpty else { return }
-        LoginItemManager.syncIfNeeded()
+        do { try LoginItemManager.syncIfNeeded() }
+        catch { message = "登录项同步失败 · " + error.localizedDescription }
         let power = PowerMonitor()
         monitor = power
         paused = power.state.paused
@@ -103,7 +104,6 @@ final class AutoUpdateScheduler: ObservableObject {
         engine = LiveWallpaperEngine()
         engine?.failure = { [weak self] message in
             self?.message = message
-            self?.engine?.stop()
         }
         for name in [Notification.Name.NSCalendarDayChanged,.NSSystemClockDidChange,.NSSystemTimeZoneDidChange] {
             observe(.default,name)

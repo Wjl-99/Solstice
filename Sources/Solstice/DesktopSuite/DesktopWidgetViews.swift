@@ -4,8 +4,8 @@ import SwiftUI
 struct DesktopWidgetHostView: View {
     let kind: DesktopWidgetKind
     @ObservedObject var manager: DesktopWidgetManager
-    @State private var isHovered = false
-    @State private var isDragging = false
+    @ViewState private var isHovered = false
+    @ViewState private var isDragging = false
 
     private var theme: WidgetAdaptiveTheme {
         WidgetAdaptiveTheme(state: manager.atmosphere)
@@ -378,13 +378,12 @@ private struct DesktopShelfWidgetView: View {
             withAnimation(.easeInOut(duration: 0.22)) {
                 expanded = true
             }
-            hygiene.refreshFiles()
         } label: {
             HStack(spacing: 7) {
                 Image(systemName: "tray.full")
                     .font(.system(size: 11.5, weight: .regular))
                     .foregroundStyle(theme.accentGold)
-                Text("Shelf · \(hygiene.items.count)")
+                Text("Shelf")
                     .font(.system(size: 11, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(theme.primaryText)
@@ -501,8 +500,8 @@ private struct DesktopShelfFileRow: View {
     let onOpen: () -> Void
     let onReveal: () -> Void
 
-    @State private var isHovered = false
-    @State private var isPressed = false
+    @ViewState private var isHovered = false
+    @ViewState private var isPressed = false
 
     var body: some View {
         HStack(spacing: 9) {

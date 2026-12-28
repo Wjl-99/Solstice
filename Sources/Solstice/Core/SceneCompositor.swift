@@ -3,8 +3,19 @@ import CoreGraphics
 import Metal
 
 final class SceneCompositor {
-    private static let instance = Result { try SceneCompositor() }
-    static func shared() throws -> SceneCompositor { try instance.get() }
+    private static let lock = NSLock()
+    private static var instance: SceneCompositor?
+
+    // A transient Metal error while the login session initializes must not
+    // poison the cache for the lifetime of the process.
+    static func shared() throws -> SceneCompositor {
+        try lock.withLock {
+            if let instance { return instance }
+            let created = try SceneCompositor()
+            instance = created
+            return created
+        }
+    }
 
     let device: MTLDevice
     private let queue: MTLCommandQueue

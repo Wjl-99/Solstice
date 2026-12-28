@@ -1,125 +1,130 @@
 import Foundation
 import ServiceManagement
 
-/// Manages reliable Launch-at-Login for both Developer-ID and ad-hoc signed `.app` bundles.
-/// Uses a standard macOS User LaunchAgent (`~/Library/LaunchAgents/studio.solstice.wallpaper.plist`)
-/// invoking `/usr/bin/open -a <Solstice.app>` in the user's Aqua session, and automatically
-/// self-heals the saved bundle path whenever the user moves `Solstice.app` to another folder.
+/// One per-user, Aqua-only login job. LaunchServices opens the exact bundle in
+/// the background. The job exits after dispatch, so quitting never respawns it.
 struct LaunchAgentStore {
     let directory: URL
     let label: String
-
     static var defaultDirectory: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents")
     }
 
-    init(directory: URL = LaunchAgentStore.defaultDirectory, label: String = "studio.solstice.wallpaper") {
+    init(directory: URL = Self.defaultDirectory, label: String = "studio.solstice.wallpaper") {
         self.directory = directory
         self.label = label
     }
 
-    var plistURL: URL {
-        directory.appendingPathComponent("\(label).plist")
+    var plistURL: URL { directory.appendingPathComponent(label + ".plist") }
+    var isInstalled: Bool { FileManager.default.fileExists(atPath: plistURL.path) }
+
+    private func arguments(_ path: String) -> [String] {
+        // Keep -a first so macOS identifies the background item as Solstice
+        // instead of showing a generic "open" in Login Items & Extensions.
+        ["/usr/bin/open", "-a", path, "-g", "--args", "--login-item"]
     }
 
-    var isInstalled: Bool {
-        FileManager.default.fileExists(atPath: plistURL.path)
+    private func payload(_ path: String) -> [String: Any] {
+        ["Label": label, "ProgramArguments": arguments(path),
+         "RunAtLoad": true, "LimitLoadToSessionType": "Aqua"]
+    }
+
+    private func contents() -> [String:Any]? {
+        guard let data = try? Data(contentsOf: plistURL) else { return nil }
+        return try? PropertyListSerialization.propertyList(from:data, format:nil) as? [String:Any]
     }
 
     func configuredBundlePath() -> String? {
-        guard let data = try? Data(contentsOf: plistURL),
-              let raw = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
-              let args = raw["ProgramArguments"] as? [String],
-              args.count >= 3 else {
-            return nil
-        }
-        return args[2]
+        guard let item = contents(), item["Label"] as? String == label,
+              let args = item["ProgramArguments"] as? [String] else { return nil }
+        if args.count == 3 && args.prefix(2) == ["/usr/bin/open","-a"] { return args[2] }
+        guard args.count == 6 else { return nil }
+        if args == arguments(args[2]) { return args[2] }
+        if args == ["/usr/bin/open", "-g", "-a", args[3], "--args", "--login-item"] { return args[3] }
+        return nil
+    }
+
+    var configuredForLogin: Bool {
+        guard let item = contents(), item["Disabled"] as? Bool != true,
+              item["RunAtLoad"] as? Bool == true else { return false }
+        return configuredBundlePath() != nil
     }
 
     func install(bundleURL: URL) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let payload: [String: Any] = [
-            "Label": label,
-            "ProgramArguments": ["/usr/bin/open", "-a", bundleURL.path],
-            "RunAtLoad": true,
-            "LimitLoadToSessionType": "Aqua"
-        ]
-        let data = try PropertyListSerialization.data(fromPropertyList: payload, format: .xml, options: 0)
-        try data.write(to: plistURL, options: .atomic)
+        try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+        let data = try PropertyListSerialization.data(fromPropertyList:payload(bundleURL.path), format:.xml, options:0)
+        try data.write(to:plistURL,options:.atomic)
     }
 
     func remove() throws {
-        guard FileManager.default.fileExists(atPath: plistURL.path) else { return }
-        try FileManager.default.removeItem(at: plistURL)
+        if isInstalled { try FileManager.default.removeItem(at:plistURL) }
     }
 
+    /// Do not let a backup, preview build, or translocated copy take ownership
+    /// of a working installation. An explicit user toggle can change the path.
     @discardableResult
     func syncPathIfInstalled(bundleURL: URL) throws -> Bool {
-        guard isInstalled else { return false }
-        if configuredBundlePath() == bundleURL.path { return false }
-        try install(bundleURL: bundleURL)
+        guard configuredForLogin else { return false }
+        let target = bundleURL.standardizedFileURL
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let stable = ["/Applications", home.appendingPathComponent("Applications").path]
+        guard !target.pathComponents.contains("AppTranslocation") else { return false }
+        if let path = configuredBundlePath(), path != target.path,
+           (!stable.contains(target.deletingLastPathComponent().path) ||
+            stable.contains(URL(fileURLWithPath:path).deletingLastPathComponent().path)),
+           FileManager.default.fileExists(atPath:path) {
+            return false
+        }
+        if let existing = contents(), NSDictionary(dictionary:existing).isEqual(to:payload(target.path)) {
+            return false
+        }
+        try install(bundleURL:target)
         return true
     }
 }
 
 enum LoginItemManager {
     private static let store = LaunchAgentStore()
-
-    static var bundled: Bool {
-        Bundle.main.bundleURL.pathExtension == "app"
-    }
+    static var bundled: Bool { Bundle.main.bundleURL.pathExtension == "app" }
+    private static var currentURL: URL { Bundle.main.bundleURL.standardizedFileURL }
 
     static var isInProtectedFolder: Bool {
-        let path = Bundle.main.bundleURL.standardizedFileURL.path
         let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
-        return path.hasPrefix("\(home)/Desktop/")
-            || path.hasPrefix("\(home)/Documents/")
-            || path.hasPrefix("\(home)/Downloads/")
+        return ["Desktop","Documents","Downloads"].contains { currentURL.path.hasPrefix(home + "/" + $0 + "/") }
     }
 
     static var enabled: Bool {
-        guard bundled else { return false }
-        return store.isInstalled || SMAppService.mainApp.status == .enabled
+        bundled && (store.configuredForLogin || SMAppService.mainApp.status == .enabled)
     }
 
-    /// Keeps LaunchAgent pointing at the current `.app` location if the user moved `Solstice.app`
-    /// (for example from `Documents` to `Desktop` or `/Applications`), and migrates stale SMAppService entries.
-    static func syncIfNeeded() {
-        guard bundled else { return }
-        let currentURL = Bundle.main.bundleURL.standardizedFileURL
-        if store.isInstalled {
-            _ = try? store.syncPathIfInstalled(bundleURL: currentURL)
-            if SMAppService.mainApp.status == .enabled || SMAppService.mainApp.status == .requiresApproval {
-                try? SMAppService.mainApp.unregister()
-            }
-        } else if SMAppService.mainApp.status == .enabled || SMAppService.mainApp.status == .requiresApproval {
-            // Migrate legacy SMAppService registration to reliable LaunchAgent for ad-hoc signed builds.
-            if (try? store.install(bundleURL: currentURL)) != nil {
-                try? SMAppService.mainApp.unregister()
-            }
+    static func syncIfNeeded() throws {
+        guard bundled, store.configuredForLogin else { return }
+        try store.syncPathIfInstalled(bundleURL:currentURL)
+        // Never migrate a disabled or pending ServiceManagement item into an
+        // enabled job. Only retire a duplicate after our job is known good.
+        if store.configuredBundlePath() == currentURL.path && SMAppService.mainApp.status == .enabled {
+            try SMAppService.mainApp.unregister()
         }
     }
 
     static func set(_ value: Bool) throws -> String? {
         guard bundled else { return "打包为 .app 后可启用" }
-        let currentURL = Bundle.main.bundleURL.standardizedFileURL
+        let service = SMAppService.mainApp
         if value {
-            // Clear any stale SMAppService entry so macOS never attempts a duplicate/broken launch.
-            if SMAppService.mainApp.status == .enabled || SMAppService.mainApp.status == .requiresApproval {
-                try? SMAppService.mainApp.unregister()
+            if currentURL.pathComponents.contains("AppTranslocation") {
+                return "请先把 Solstice 移入「应用程序」再启用"
             }
-            try store.install(bundleURL: currentURL)
-            if isInProtectedFolder {
-                return "已启用开机自启（建议将 Solstice.app 移至「应用程序」文件夹以防路径变动）"
+            if service.status == .requiresApproval {
+                return "请在系统设置的「登录项与扩展」中允许 Solstice"
             }
-            return "已启用开机自动启动"
-        } else {
-            try store.remove()
-            if SMAppService.mainApp.status == .enabled || SMAppService.mainApp.status == .requiresApproval {
-                try? SMAppService.mainApp.unregister()
-            }
-            return "已关闭开机自动启动"
+            try store.install(bundleURL:currentURL)
+            if service.status == .enabled { try service.unregister() }
+            return "已启用登录后后台启动"
         }
+        try store.remove()
+        if service.status == .enabled || service.status == .requiresApproval {
+            try service.unregister()
+        }
+        return "已关闭开机自动启动"
     }
 }

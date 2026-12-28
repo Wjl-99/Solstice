@@ -55,46 +55,46 @@ enum Entry {
             }.value
             return
         }
+        // CLI work has no UI and can run alongside the wallpaper.
+        guard ApplicationInstance.acquire() else { return }
         SolsticeApp.main()
     }
 }
 
 @MainActor
 final class SolsticeAppDelegate: NSObject, NSApplicationDelegate {
-    weak var scheduler: AutoUpdateScheduler?
+    private(set) lazy var scheduler: AutoUpdateScheduler = {
+        weak var weakScheduler: AutoUpdateScheduler?
+        let wallpaper = WallpaperManager(renderer: SceneArtworkRenderer(), resolveState: { date in
+            MainActor.assumeIsolated {
+                weakScheduler?.atmosphereState(for:date) ?? AtmosphereState(date)
+            }
+        })
+        let model = AutoUpdateScheduler(apply: wallpaper.apply)
+        weakScheduler = model
+        return model
+    }()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        scheduler.start()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        false
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
-        scheduler?.prepareForTermination()
+        scheduler.prepareForTermination()
     }
 }
 
 struct SolsticeApp: App {
     @NSApplicationDelegateAdaptor(SolsticeAppDelegate.self) private var appDelegate
-    @StateObject private var scheduler: AutoUpdateScheduler
-    init() {
-        NSApplication.shared.setActivationPolicy(.accessory)
-        weak var weakScheduler: AutoUpdateScheduler?
-        let wallpaperManager = WallpaperManager(
-            renderer: SceneArtworkRenderer(),
-            resolveState: { date in
-                MainActor.assumeIsolated {
-                    weakScheduler?.atmosphereState(for: date) ?? AtmosphereState(date)
-                }
-            }
-        )
-        let model = AutoUpdateScheduler(apply: wallpaperManager.apply)
-        weakScheduler = model
-        _scheduler = StateObject(wrappedValue: model)
-        DispatchQueue.main.async {
-            if let delegate = NSApp.delegate as? SolsticeAppDelegate {
-                delegate.scheduler = model
-            }
-            model.start()
-        }
-    }
+    init() { NSApplication.shared.setActivationPolicy(.accessory) }
+
     var body: some Scene {
         MenuBarExtra("Solstice",systemImage:"sun.horizon") {
-            MenuBarView(model:scheduler)
+            MenuBarView(model:appDelegate.scheduler)
         }.menuBarExtraStyle(.window)
     }
 }
